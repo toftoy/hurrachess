@@ -614,8 +614,8 @@ function buildSpace(){
   [[90,108,.55,0xd8c7a0],[112,128,.38,0xb89f78],[132,140,.3,0xe5d6b5]].forEach(([a,b,o,c])=>rings.add(new T.Mesh(new T.RingGeometry(a,b,96),bas(c,{transparent:true,opacity:o,side:T.DoubleSide,depthWrite:false}))));
   const ice=new T.Mesh(new T.SphereGeometry(30,32,24),new T.MeshStandardMaterial({map:bandTex(['#9fe0ff','#7ec8f0','#c8f0ff','#5ab0e0']),roughness:.8}));ice.position.set(190,70,-260);scene.add(ice);
 
-  const AN=130,rocks=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),std(0x8a8a92,{flatShading:true,roughness:1}),AN);rocks.frustumCulled=false;scene.add(rocks);
-  const rd=[];for(let i=0;i<AN;i++){const rr=i<16?rnd(9,18):rnd(24,62);rd.push({r:rr,a:rnd(0,TAU),y:rnd(-8,8)*(rr/30),sp:rnd(.01,.05)*(30/rr),s:rnd(.3,1.5)*(rr<19?.9:2.2),rx:rnd(0,TAU),rs:rnd(-.6,.6)});}
+  const AN=130,rocks=new T.InstancedMesh(new T.IcosahedronGeometry(1,0),std(0xb4aea6,{flatShading:true,roughness:1,emissive:0x1a1814}),AN);rocks.frustumCulled=false;scene.add(rocks);
+  const rd=[];for(let i=0;i<AN;i++){const rr=i<14?rnd(26,38):rnd(48,110);rd.push({r:rr,a:rnd(0,TAU),y:rnd(-10,10)*(rr/40),sp:rnd(.01,.04)*(40/rr),s:rnd(.3,1.1)*(rr<40?1:2.4),rx:rnd(0,TAU),rs:rnd(-.6,.6)});}
   const dm=new T.Object3D();
 
   const station=new T.Group();station.position.set(-55,12,-95);station.rotation.set(.6,.4,0);scene.add(station);
