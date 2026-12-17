@@ -71,7 +71,9 @@ function make(sr){
     let ss=0;for(let i=buf.length-384;i<buf.length;i++)ss+=buf[i]*buf[i];
     const short=Math.sqrt(ss/384);
     S.lvl=lvl;
-    if(mute>0){mute-=dt;S.muted=1;}else S.muted=0;
+    // mens vi selv spiller lyd: frys tilstanden i stedet for å nullstille den
+    if(mute>0){mute-=dt;S.muted=1;hist.length=0;actRun=0;return S;}
+    S.muted=0;
     // støygulv: faller raskt, stiger sakte
     if(lvl<S.floor)S.floor+=(lvl-S.floor)*Math.min(1,dt*6);
     else S.floor+=(lvl-S.floor)*Math.min(1,dt*(S.active?.02:.25));

@@ -600,6 +600,7 @@ function layer(){
 /* ---------- mikrofon og øre ---------- */
 let mic=null,ear=null;const zero={lvl:0,loud:0,low:0,high:0,blow:0,pitch01:.5,voiced:false,active:false,silent:0,voicedTime:0,events:[]};
 let S=zero;const fakeQ=[];
+let auReady=false;
 function startMic(){
   if(mic)return;
   if(!AU.ctx||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){X.say('Ingen mikrofon her. Trykk på skjermen for å klappe.',8000);return;}
@@ -651,6 +652,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,start:[0,ground(0,6)+1.7,6],orbs
   move:{speed:2.1,flight:false,ground:(x,z)=>ground(x,z)+1.7,limit:125,circles,rooms:[cab.room]},
   onEnter(){startMic();nextHint=tNow+2.5;toast('Dalen sover. Stemmen din vekker den.',4.5);},
   onLeave(){stopMic();},
+  onStart(){startMic();if(AU.ctx){auReady=true;}},
   onTap(){fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,

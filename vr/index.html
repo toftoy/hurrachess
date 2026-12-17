@@ -1187,7 +1187,7 @@ $('bGo').addEventListener('click',toggleWalk);
 $('bCenter').addEventListener('click',recenter);
 $('bSnd').addEventListener('click',()=>{auInit();AU.on=!AU.on;if(AU.master)AU.master.gain.value=AU.on?.9:0;$('bSnd').textContent=AU.on?'🔊 Lyd':'🔇 Lyd';});
 $('kRange').addEventListener('input',e=>{const m=+e.target.value;postMat.uniforms.k.value.set(.15*m,.10*m);});
-function startApp(withVR){auInit();enableSensors();$('intro').style.display='none';if(withVR)setVR(true);}
+function startApp(withVR){auInit();enableSensors();$('intro').style.display='none';if(withVR)setVR(true);if(W&&W.onStart)W.onStart();}
 $('bStart').addEventListener('click',()=>startApp(false));
 $('bStartVR').addEventListener('click',()=>startApp(true));
 

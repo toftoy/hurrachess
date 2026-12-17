@@ -20,7 +20,7 @@ function run(gen,secs,{onFrame}={}){
 }
 function avg(gen,secs,key,from=.5){let s=0,c=0;run(gen,secs,{onFrame:(st,t)=>{if(t>from){s+=st[key];c++;}}});return s/c;}
 
-const hum=f=>t=>{const v=f*(1+.01*Math.sin(t*2*Math.PI*5));let s=0;for(let h=1;h<=8;h++)s+=Math.sin(2*Math.PI*v*h*t+h)*(1/h)*(h===2||h===3?1.4:1);return .08*s;};
+const hum=f=>t=>{const ph=2*Math.PI*f*(t-.01*Math.cos(2*Math.PI*5*t)/(2*Math.PI*5));let s=0;for(let h=1;h<=8;h++)s+=Math.sin(ph*h+h)*(1/h)*(h===2||h===3?1.4:1);return .08*s;};
 const sine=(f,a=.1)=>t=>a*Math.sin(2*Math.PI*f*t);
 let bp=0,bp2=0;
 const shh=t=>{const w=noise();const h=w-bp;bp=w;return .06*h;};
@@ -51,5 +51,9 @@ for(const f of [520,700,1200,1900,2400]){const lo=avg(sine(f),2,'low'),hi=avg(si
 {const lo=avg(sine(110,.05),2,'low');check('ren sinus 110 Hz -> lav',lo>.45,lo.toFixed(2));}
 {const quiet=t=>hum(150)(t)*.15;const lo=avg(quiet,2,'low');check('svak nynning (-16 dB) -> lav',lo>.35,lo.toFixed(2));}
 {const ear=Ear.make(SR),buf=new Float32Array(N);for(let i=0;i<N;i++)buf[i]=hum(130)(i/SR);const t0=process.hrtime.bigint();for(let i=0;i<600;i++)ear.process(buf,1/60);const ms=Number(process.hrtime.bigint()-t0)/1e6/600;check('tid per bilde < 1.5 ms',ms<1.5,ms.toFixed(3)+' ms');}
+{// mute fryser tilstanden
+ const ear=Ear.make(SR),ring=new Float32Array(N);let st;for(let i=0;i<120;i++){for(let k=0;k<HOP;k++){ring.copyWithin(0,1);ring[N-1]=hum(130)((i*HOP+k)/SR);}st=ear.process(ring,HOP/SR);}
+ const lo=st.low;ear.mute(1);for(let i=0;i<30;i++){for(let k=0;k<HOP;k++){ring.copyWithin(0,1);ring[N-1]=0;}st=ear.process(ring,HOP/SR);}
+ check('mute fryser lav tone',Math.abs(st.low-lo)<1e-9&&lo>.4,lo.toFixed(2));}
 let fail=0;for(const[n,ok,info]of results){console.log((ok?'OK   ':'FEIL ')+n+'  '+(info!==undefined?info:''));if(!ok)fail++;}
 console.log(fail?`${fail} feil`:'alle OK');process.exit(fail?1:0);
