@@ -1,0 +1,54 @@
+# hurrachess / vr – notater for Claude
+
+Brukeren (Tor) skriver norsk; svar på norsk. Målplattform: **iPhone Safari i Cardboard-briller**.
+Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til main publiserer).
+
+## Ønsker fra brukeren
+- Magnetknappen på brillene virker ikke: bruk aldri den som input.
+- Input som finnes: gyro, gå på stedet (skritt-deteksjon), blikk-knapper (dwell), se ned for å bremse/stoppe, trykk på skjermen, stemme/lyd, (beta) håndgester.
+- Hold 60 fps på iPhone. Si fra hvis noe er for tungt.
+- Lag én verden skikkelig heller enn flere halvgode. Hovedverden er **Nordlysekko**.
+- Vis bare resultater som holder ca. 8/10. Ta skjermbilder og kritiser dem selv først.
+- Ikke spør om bekreftelse på små valg. Commit i små steg.
+
+## Filer
+- `vr/index.html` – rammeverket: renderer, post (MSAA-RT → bloom → linseforvrengning), stereo, gyro, skritt, blikk-knapper, HUD, lyd-motor (`AU`), verdensliste og de eldre verdenene (Vinterlandsby, Rommet, Havdypet, Fantasibanen, Virkelighet+). `cabinKit()` deles av vinterlandsbyen og Nordlysekko.
+- `vr/nordlys.js` – `window.buildNordlys(X)`: dalen (terreng, nordlys, trær, sopp, rev, ugle, hytte, lyd, mikrofon, 8 oppdagelser). `X` er verktøykassa fra index.html (`T, C, toast, discover, AU, rig, head, cabinKit, glowSprite, pxScale, setSlow …`).
+- `vr/ear.js` – `Ear.make(sr)`: lydklassifisering per 2048-blokk (YIN-tonehøyde, spektral flathet, klapp via onset+rask decay, blås, fraser). `mute(sek)` fryser tilstanden (brukes når appen selv lager lyd).
+- `vr/hands.js` – `Hands.make(cb)`: bakkamera + MediaPipe HandLandmarker. Lastes først når brukeren trykker «✋ Hånd (beta)». `?mp=<url>` overstyrer CDN.
+- `vr/lib/` – three.js **r128** (`three.min.js`, `GLTFLoader.js`, `SkeletonUtils.js`) fra npm `three@0.128.0`. Ikke oppgrader uten å teste shader-injeksjonene.
+- `vr/assets/fox.glb` – Khronos glTF-Sample-Models «Fox». Modell: PixelMannen (CC0). Rigging/animasjon: tomkranis (CC-BY 4.0). glTF-konvertering: @AsoboStudio og @scurest. Kreditering kreves for CC-BY-delen.
+
+## Nordlysekko: hva lyd gjør
+| Lyd | Respons |
+|---|---|
+| Dyp nynning (f0 < 290 Hz) | mose/lys sprer seg på bakken, glødetrær og sopp vokser, bålet i hytta blusser |
+| Lys tone (f0 > 430 Hz) | nordlyset våkner, farge følger tonehøyden; lang høy tone → «Nordlyskrona» (corona) |
+| Klapp | ekkoring ruller over dalen, revene flykter, uglen svarer etter hvert |
+| Blåsing/sss | vind i trærne, snøkast |
+| Stillhet | revene kommer nærmere og setter seg |
+| Melodi (flere toner) | dalen synger den tilbake (pentaton, FM-klokker) |
+
+## Lærdommer (three r128 / Safari)
+- `InstancedMesh.setColorAt` lager `instanceColor` med lengde `count*3`. Sett `mesh.count=0` **etter** at alle farger er initialisert, ellers blir bufferen tom og alt blir svart.
+- I r128 får fragment-shaderen bare `USE_COLOR` (ikke `USE_INSTANCING_COLOR`) når instanceColor brukes. Bruk `#ifdef USE_COLOR` i fragment-injeksjoner.
+- `patch` er reservert ord i GLSL ES 3 (feiler i WebGL2). Unngå.
+- Polar terrengmesh: sjekk vindingsrekkefølgen. Feil retning = usynlig terreng ovenfra.
+- Mikrofon kan bare startes etter brukertrykk på iOS: verdenen bruker `W.onStart()` (kalles fra Start-knappen), ikke `onEnter`.
+- Lyd appen selv spiller (ekko, klokker) må ikke trigge øret: kall `ear.mute(sek)`, som fryser tilstand i stedet for å nullstille den.
+- Bloom: terskel .68 og mørk snø. Lys snø + hemi > .5 blåser ut alt.
+- Skyggekart: `autoUpdate=false`, oppdateres annenhver frame. Sopp kaster ikke skygge (for mange trekanter).
+- Adaptiv pixel ratio: senkes med .25 hvis snitt-frametid > 1/52 s, økes etter 8 s god ytelse. `?pr=1` låser.
+- Trekantbudsjett: ca. 470k ved start og 950k i VR etter full vekst (to øyne). Hold det der eller lavere.
+- MediaPipe: `detectForVideo` er synkron på hovedtråden. Kjør maks ~10 Hz og senk frekvensen hvis den er treg (`max(90, ms*7)` ms). WASM er 15 MB, så ikke vendor den.
+
+## Testing (sky-container, ingen GPU/wifi)
+- Enhetstester: `node vr/test/ear.test.js` og `node vr/test/hands.test.js` (begge skal skrive «alle OK»).
+- Lokal server: `npx -y serve -l 5055 .` og åpne `http://localhost:5055/vr/`.
+- Headless Chromium med WebGL: `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
+- Falsk mikrofon: `--use-fake-ui-for-media-stream --use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<fil.wav>%noloop`.
+- `window.__vr` har testkroker: `enter(i)`, `getW()`, `pause(b)`, `step(n,dt)`, `sim(sek,dt)`, `setYaw/setPitch`, `setVR`, `hands`. `W.fake={low,high,loud,pitch01,clap}` simulerer øret. `W.debug` gir tilgang til interne objekter.
+- SwiftShader-fps sier ingenting om iPhone. Mål på ekte telefon: det finnes en fps-/PR-visning i HUD-en og ms-visning på håndknappen.
+
+## Blokkert nettverk
+polyhaven.com, kenney.nl, quaternius.com, freesound.org og cdn.jsdelivr.net er blokkert i sky-containeren. npm-registeret, raw.githubusercontent.com og storage.googleapis.com virker. Derfor er alt foreløpig prosedyralt, bortsett fra reven.

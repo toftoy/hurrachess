@@ -58,6 +58,7 @@ button.on,button:active{background:rgba(110,231,255,.28);border-color:var(--acc)
     <div class="worlds" id="worlds"></div>
   </div>
   <div class="bottom">
+    <p id="perf" style="margin:0;font-size:12px;opacity:.7"></p>
     <p id="hint">Finn 8 stjerner (følg lysstrålene). Gå på stedet eller se på «Gå» nederst til venstre. Se rett ned for å bremse. Se på sirkelen til høyre for å bytte verden.</p>
     <div class="lens"><label for="kRange">Linsekorrigering</label><input id="kRange" type="range" min="0" max="2" step="0.05" value="1"></div>
     <div class="actions">
@@ -83,6 +84,7 @@ button.on,button:active{background:rgba(110,231,255,.28);border-color:var(--acc)
   <button class="big main" id="bStart">▶ Start</button>
   <button class="big" id="bStartVR">🥽 Start i VR-briller</button>
   <small>Tillat bevegelse og mikrofon når iPhone spør. Sirkelen nede til høyre bytter verden.</small>
+  <small style="font-size:10.5px;opacity:.45">Rev: PixelMannen (CC0), animasjon tomkranis (CC-BY 4.0), Khronos glTF Sample Models.</small>
 </div></div>
 
 <script src="lib/three.min.js"></script>
@@ -1228,9 +1230,11 @@ function adapt(raw){
   if(ftAvg>1/52&&PR>1){PR=Math.max(1,PR-.25);resize();goodT=0;}
   else if(ftAvg<1/58.5){goodT+=2;if(goodT>=8&&PR<DPR){PR=Math.min(DPR,PR+.25);resize();goodT=0;}}else goodT=0;
 }
+let fpsN=0,fpsT=0;
 function frame(now){
   const raw=(now-last)/1000;last=now;
-  if(!paused){adapt(raw);tick(Math.min(.05,raw));}
+  fpsN++;if(now-fpsT>1000){const el=$('perf');if(el)el.textContent=Math.round(fpsN*1000/(now-fpsT))+' fps · PR '+PR.toFixed(2)+' · '+renderer.info.render.triangles+' △';fpsN=0;fpsT=now;}
+  if(!paused){adapt(raw);renderer.info.autoReset=false;renderer.info.reset();tick(Math.min(.05,raw));}
   requestAnimationFrame(frame);
 }
 function tick(dt){
