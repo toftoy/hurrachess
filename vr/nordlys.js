@@ -329,9 +329,10 @@ function rockGeo(sd){seed=sd;const g=new T.IcosahedronGeometry(1,2),p=g.attribut
 const kit=cabinKit();
 const cab=kit.cabin(scene,1,CAB.x,CABY,CAB.z,Math.atan2(-(CAB.x-0),-(CAB.z-6)),0x8a2b22);
 cab.g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
-const cabFire=new T.PointLight(C(0xff9a4a),0,9,1.6);scene.add(cabFire);
+const cabFire=new T.PointLight(C(0xff9a4a),0,7,2);scene.add(cabFire);
 const cabLight=new T.PointLight(C(0xffb060),0,12,1.6);scene.add(cabLight);
 const toWorld=(c,lx,ly,lz)=>{const s=Math.sin(c.yaw),co=Math.cos(c.yaw);return V3(c.x+lx*co+lz*s,c.gy+ly,c.z-lx*s+lz*co);};
+const winGlow=cab.g.children.filter(o=>o.isSprite&&o.scale.x>3);
 cabFire.position.copy(toWorld(cab,-kit.WD/2+1.1,.8,-kit.DP/2+1.2));cabLight.position.copy(toWorld(cab,0,kit.HT-.7,0));
 const porch=new T.PointLight(C(0xffb066),1.1,14,1.8);porch.position.copy(toWorld(cab,kit.WD/2*.4,2.3,kit.DP/2+1.2));scene.add(porch);
 
@@ -700,7 +701,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
       if(front.R>12&&front.n<2&&Math.random()<dt*.5&&gtrees.length<16){const a=rnd(0,TAU),x=front.x+Math.cos(a)*front.R*.7,z=front.z+Math.sin(a)*front.R*.7;
         if(Math.hypot(x-LAKE.x,z-LAKE.z)>LAKE.r+2&&Math.hypot(x-CAB.x,z-CAB.z)>8){front.n++;const tr=plantTree(x,z,front.col,0);tr.auto=true;}}
       if(lowAcc>2)discover('grow');
-      fireBoost=Math.min(1.5,fireBoost+dt*2*S.low*indoor);
+      fireBoost=Math.min(.8,fireBoost+dt*2*S.low*indoor);
     }
     gtrees.forEach(o=>{if(o.auto&&o.u.uGrow.value<1)o.u.uGrow.value=Math.min(1,o.u.uGrow.value+dt*.05*(.3+S.low*3));
       o.u.uE.value+=((front&&o===front.tree?S.low*1.3:0)+voice*.5-o.u.uE.value)*Math.min(1,dt*4);});
@@ -791,8 +792,8 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
     {const s=Math.sin(cab.yaw),co=Math.cos(cab.yaw),dx=px-cab.x,dz=pz-cab.z,lx=dx*co-dz*s,lz=dx*s+dz*co;
      const inside=Math.abs(lx)<kit.WD/2-.1&&Math.abs(lz)<kit.DP/2-.1;indoor+=((inside?1:0)-indoor)*Math.min(1,dt*4);
      cab.inn.visible=Math.hypot(dx,dz)<18;AU.indoor=indoor;X.setSlow(1-.5*indoor);
-     cabLight.intensity=1.2*indoor;cabFire.intensity=(.9+.25*Math.sin(t*13)+.15*Math.sin(t*23))*(1+fireBoost)*(.4+.6*indoor);
-     cab.fireGlow.scale.setScalar(1.6*(1+fireBoost*.6)*(1+.08*Math.sin(t*11)));
+     cabLight.intensity=.75*indoor;cabFire.intensity=(.55+.25*Math.sin(t*13)+.15*Math.sin(t*23))*(1+fireBoost)*(.4+.6*indoor);
+     cab.fireGlow.scale.setScalar(1.05*(1+fireBoost*.6)*(1+.08*Math.sin(t*11)));;cab.fireGlow.material.opacity=.55;winGlow.forEach(o=>o.visible=indoor<.3);
      cab.smoke.forEach(o=>{const f=(t*.16+o.ph)%1;o.s.position.set(cab.chim.x+f*1.4*(1+wind*3)+Math.sin(t+o.ph*9)*.2,cab.chim.y+f*5,cab.chim.z);o.s.scale.setScalar(.8+f*2.6);o.s.material.opacity=(1-f)*.3*Math.min(1,f*6);});
      porch.intensity=1.1+.08*Math.sin(t*7);}
 
