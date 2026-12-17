@@ -1,0 +1,55 @@
+// Kjør: node vr/test/ear.test.js
+// Syntetiske signaler mates inn i 60 fps-biter, som fra AnalyserNode i nettleseren.
+const Ear=require('../ear.js');
+const SR=48000,HOP=800,N=2048;
+let seed=1;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const noise=()=>rnd()*2-1;
+
+function run(gen,secs,{onFrame}={}){
+  const ear=Ear.make(SR),ring=new Float32Array(N),total=Math.round(secs*SR);
+  const events=[];let n=0,st;
+  // et sekund med svak bakgrunnsstøy først, så gulvet setter seg
+  for(let i=0;i<SR;i+=HOP){for(let k=0;k<HOP;k++){ring.copyWithin(0,1);ring[N-1]=noise()*.002;}ear.process(ring,HOP/SR);}
+  while(n<total){
+    for(let k=0;k<HOP;k++,n++){ring.copyWithin(0,1);ring[N-1]=gen(n/SR)+noise()*.002;}
+    st=ear.process(ring,HOP/SR);
+    st.events.forEach(e=>events.push(Object.assign({t:n/SR},e)));
+    if(onFrame)onFrame(st,n/SR);
+  }
+  return{st,events};
+}
+function avg(gen,secs,key,from=.5){let s=0,c=0;run(gen,secs,{onFrame:(st,t)=>{if(t>from){s+=st[key];c++;}}});return s/c;}
+
+const hum=f=>t=>{const v=f*(1+.01*Math.sin(t*2*Math.PI*5));let s=0;for(let h=1;h<=8;h++)s+=Math.sin(2*Math.PI*v*h*t+h)*(1/h)*(h===2||h===3?1.4:1);return .08*s;};
+const sine=(f,a=.1)=>t=>a*Math.sin(2*Math.PI*f*t);
+let bp=0,bp2=0;
+const shh=t=>{const w=noise();const h=w-bp;bp=w;return .06*h;};
+function clapAt(times){
+  return t=>{let s=0;for(const c of times){const d=t-c;if(d>=0&&d<.25)s+=noise()*.6*Math.exp(-d/.018)*(d<.002?d/.002:1);}return s;};
+}
+
+const results=[];
+function check(name,ok,info){results.push([name,ok,info]);}
+
+{const r=run(t=>0,3);check('stillhet: ingen hendelser',r.events.length===0,r.events.length);check('stillhet: silent teller',r.st.silent>2.5,r.st.silent.toFixed(2));check('stillhet: lav/høy ~0',r.st.low<.05&&r.st.high<.05,[r.st.low,r.st.high].map(v=>v.toFixed(2)));}
+for(const f of [95,130,180,240]){const lo=avg(hum(f),2,'low'),hi=avg(hum(f),2,'high');check(`nynning ${f} Hz -> lav`,lo>.45&&hi<.12,`low=${lo.toFixed(2)} high=${hi.toFixed(2)}`);}
+for(const f of [520,700,1200,1900,2400]){const lo=avg(sine(f),2,'low'),hi=avg(sine(f),2,'high');check(`høy tone ${f} Hz -> høy`,hi>.45&&lo<.12,`low=${lo.toFixed(2)} high=${hi.toFixed(2)}`);}
+{const r=run(hum(130),2);check('nynning: ingen klapp',!r.events.some(e=>e.type==='clap'),r.events.map(e=>e.type).join(','));}
+{const r=run(clapAt([.3,1.0,1.7]),2.4);const n=r.events.filter(e=>e.type==='clap').length;check('tre klapp -> tre hendelser',n===3,n);}
+{const lo=avg(clapAt([.3,1.0,1.7]),2.4,'low',0),hi=avg(clapAt([.3,1.0,1.7]),2.4,'high',0);check('klapp gir ikke tone',lo<.05&&hi<.05,`low=${lo.toFixed(3)} high=${hi.toFixed(3)}`);}
+{const b=avg(shh,2,'blow',1),lo=avg(shh,2,'low',1),hi=avg(shh,2,'high',1);const r=run(shh,2);check('shhh -> blås',b>.4&&lo<.1&&hi<.1,`blow=${b.toFixed(2)} low=${lo.toFixed(2)} high=${hi.toFixed(2)}`);check('shhh: ingen klapp',!r.events.some(e=>e.type==='clap'),r.events.map(e=>e.type).join(','));}
+{// "ta": kort konsonant etterfulgt av vokal skal ikke regnes som klapp
+ const ta=t=>{const d=t-.5;if(d<0)return 0;if(d<.02)return noise()*.3;if(d<.35)return hum(140)(t);return 0;};
+ const r=run(ta,1.2);check('stavelse "ta" er ikke klapp',!r.events.some(e=>e.type==='clap'),r.events.map(e=>e.type).join(','));
+ check('stavelse gir frase',r.events.some(e=>e.type==='phrase'&&e.low),JSON.stringify(r.events.map(e=>e.type)));}
+{const r=run(t=>t<.6?hum(120)(t):0,1.5);const p=r.events.find(e=>e.type==='phrase');check('hu-frase er lav, ~0.6 s',p&&p.low&&p.dur>.45&&p.dur<.75,p&&p.dur.toFixed(2));}
+{// stillhet etter lyd teller opp igjen
+ const r=run(t=>t<.5?hum(120)(t):0,3);check('stillhet etter nynning',r.st.silent>2,r.st.silent.toFixed(2));}
+{// klapp med samtidig sterk bakgrunnsvind
+ const g=t=>shh(t)*.4+clapAt([.8])(t);const r=run(g,1.6);check('klapp over vindsus',r.events.some(e=>e.type==='clap'),r.events.map(e=>e.type).join(','));}
+
+{const lo=avg(sine(110,.05),2,'low');check('ren sinus 110 Hz -> lav',lo>.45,lo.toFixed(2));}
+{const quiet=t=>hum(150)(t)*.15;const lo=avg(quiet,2,'low');check('svak nynning (-16 dB) -> lav',lo>.35,lo.toFixed(2));}
+{const ear=Ear.make(SR),buf=new Float32Array(N);for(let i=0;i<N;i++)buf[i]=hum(130)(i/SR);const t0=process.hrtime.bigint();for(let i=0;i<600;i++)ear.process(buf,1/60);const ms=Number(process.hrtime.bigint()-t0)/1e6/600;check('tid per bilde < 1.5 ms',ms<1.5,ms.toFixed(3)+' ms');}
+let fail=0;for(const[n,ok,info]of results){console.log((ok?'OK   ':'FEIL ')+n+'  '+(info!==undefined?info:''));if(!ok)fail++;}
+console.log(fail?`${fail} feil`:'alle OK');process.exit(fail?1:0);
