@@ -431,18 +431,18 @@ function mushGeo(){
   return g;
 }
 const MUSHN=320,mU={uMG:{value:.6}};
-const mMat=new T.MeshStandardMaterial({color:C(0xb8b0cc),roughness:.5});
+const mMat=new T.MeshStandardMaterial({color:C(0x5c5670),roughness:.45});
 mMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,mU);
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aEm;varying float vEm;varying vec3 vLP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvEm=aEm;vLP=position;');
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uMG;varying float vEm;varying vec3 vLP;')
-  .replace('#include <color_fragment>','#include <color_fragment>\n#ifdef USE_INSTANCING_COLOR\ndiffuseColor.rgb=mix(diffuse*.55,vColor*.5+.08,smoothstep(.55,.75,vLP.y));\n#endif')
+  .replace('#include <color_fragment>','#include <color_fragment>\n#ifdef USE_COLOR\ndiffuseColor.rgb=mix(diffuse*.55,vColor*.5+.08,smoothstep(.55,.75,vLP.y));\n#endif')
   .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
-  #ifdef USE_INSTANCING_COLOR
+  #ifdef USE_COLOR
   float spots=smoothstep(.18,.1,length(fract(vec2(atan(vLP.z,vLP.x)*1.6,vLP.y*7.))-.5))*step(.72,vLP.y)*.8;
   float rim=smoothstep(.45,.6,length(vLP.xz))*step(.55,vLP.y);
   float under=smoothstep(.62,.56,vLP.y)*step(.5,vLP.y);
   float capG=smoothstep(.6,.9,vLP.y)*(.35+.65*(1.-length(vLP.xz)/.62));
-  totalEmissiveRadiance+=vColor*uMG*(vEm*vEm*1.1+spots*1.4+rim*.9+under*.8+capG*.55+.15);
+  totalEmissiveRadiance+=vColor*uMG*(vEm*vEm*1.1+spots*1.4+rim*.9+under*1.1+capG*.75+.1);
   #endif`);};
 const mush=new T.InstancedMesh(mushGeo(),mMat,MUSHN);mush.frustumCulled=false;
 {const dm=new T.Object3D();dm.scale.setScalar(0);dm.updateMatrix();for(let i=0;i<MUSHN;i++){mush.setMatrixAt(i,dm.matrix);mush.setColorAt(i,new T.Color(1,1,1));}mush.count=0;}
@@ -706,7 +706,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,start:[0,ground(0,6)+1.7,6],orbs
       o.u.uE.value+=((front&&o===front.tree?S.low*1.3:0)+voice*.5-o.u.uE.value)*Math.min(1,dt*4);});
     fireBoost*=1-dt*.4;
     flushTimer-=dt;if(flushTimer<0){flushTimer=.06;flushLife(.06);}
-    mU.uMG.value+=((.7+voice*1.6)-mU.uMG.value)*Math.min(1,dt*2.5);
+    mU.uMG.value+=((.9+voice*1.6)-mU.uMG.value)*Math.min(1,dt*2.5);
     updMush(t);
 
     // ---- vind ----
