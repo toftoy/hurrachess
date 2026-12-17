@@ -65,6 +65,7 @@ button.on,button:active{background:rgba(110,231,255,.28);border-color:var(--acc)
       <button id="bGyro">🧭 Bevegelse</button>
       <button id="bGo">▶ Gå</button>
       <button id="bSnd">🔊 Lyd</button>
+      <button id="bHand">✋ Hånd (beta)</button>
       <button id="bCenter" hidden>⟲ Sentrer</button>
     </div>
   </div>
@@ -89,6 +90,7 @@ button.on,button:active{background:rgba(110,231,255,.28);border-color:var(--acc)
 <script src="lib/SkeletonUtils.js"></script>
 <script src="ear.js"></script>
 <script src="nordlys.js"></script>
+<script src="hands.js"></script>
 <script>
 (()=>{
 'use strict';
@@ -1060,6 +1062,7 @@ function enter(i){
   if(W.headObjects)W.headObjects.forEach(o=>head.add(o));
   if(W.onEnter)W.onEnter();
   brakeF=1;lookHold=0;slowF=1;W.od=W.od||{};
+  $('hint').textContent=W.help||'Finn 8 stjerner (følg lysstrålene). Gå på stedet eller se på «Gå» nederst til venstre. Se rett ned for å bremse. Se på sirkelen til høyre for å bytte verden.';
   btnGo.g.visible=!W.noMove;walkMode=false;STATE.speed=0;spd=0;
   $('wname').textContent=d.icon+' '+d.name;chips.forEach((c,k)=>c.classList.toggle('on',k===i));
   btnNext.dwell=0;btnNext.cool=1.5;btnGo.dwell=0;btnGo.cool=1;setGoLabels();hud();auEnter();
@@ -1189,6 +1192,24 @@ $('bCenter').addEventListener('click',recenter);
 $('bSnd').addEventListener('click',()=>{auInit();AU.on=!AU.on;if(AU.master)AU.master.gain.value=AU.on?.9:0;$('bSnd').textContent=AU.on?'🔊 Lyd':'🔇 Lyd';});
 $('kRange').addEventListener('input',e=>{const m=+e.target.value;postMat.uniforms.k.value.set(.15*m,.10*m);});
 function startApp(withVR){auInit();enableSensors();$('intro').style.display='none';if(withVR)setVR(true);if(W&&W.onStart)W.onStart();}
+/* håndstyring (beta): pek = gå, flat hånd = stopp, klyp = velg */
+function pinchSelect(){const b=[btnNext,btnGo].find(b=>b.g.visible&&b.dwell>.05&&b.cool<=0);if(b){b.dwell=0;b.cool=1.4;b.fire();}else if(W&&W.onTap)W.onTap();}
+const hands=window.Hands?Hands.make(g=>{
+  if(!W)return;
+  if(g==='point'&&!walkMode&&!W.noMove){walkMode=true;setGoLabels();}
+  else if(g==='flat'&&walkMode){walkMode=false;setGoLabels();}
+  else if(g==='pinch')pinchSelect();
+  if(g)toast({point:'☝️ Går',flat:'✋ Stopp',pinch:'🤏 Velg',fist:'✊'}[g],1.2);
+}):null;
+$('bHand').addEventListener('click',async()=>{
+  if(!hands)return;const b=$('bHand');
+  if(hands.state.on){hands.stop();b.textContent='✋ Hånd (beta)';return;}
+  b.textContent='✋ Laster…';const st=await hands.start();
+  b.textContent=st.on?'✋ Hånd på':'✋ Hånd (feil)';
+  if(st.on){const iv=setInterval(()=>{if(!hands.state.on){clearInterval(iv);return;}b.textContent='✋ '+Math.round(hands.state.ms)+' ms · '+hands.state.fps+'/s';},1000);}
+  toast(st.on?'Håndstyring på: pek = gå, flat hånd = stopp, klyp = velg':'Fikk ikke startet kamera/modell',3);
+  if(st.err)console.warn('hands',st.err);
+});
 $('bStart').addEventListener('click',()=>startApp(false));
 $('bStartVR').addEventListener('click',()=>startApp(true));
 
@@ -1240,7 +1261,7 @@ function tick(dt){
   if(W.shadows&&(shadowTick++%2===0))renderer.shadowMap.needsUpdate=true;
   renderWorld();
 }
-window.__vr={go,enter,worlds,setVR,frame,rig,head,collect,toast,discover,renderer,
+window.__vr={hands,go,enter,worlds,setVR,frame,rig,head,collect,toast,discover,renderer,
   pause:v=>{paused=v;},step:(n=1,dt=1/30)=>{for(let i=0;i<n;i++)tick(dt);},
   sim:(sec,dt=1/30)=>{for(let t=0;t<sec;t+=dt){tt+=dt;W.update(tt,dt);move(dt);rig.updateMatrixWorld(true);}},
   walk:v=>{walkMode=v;},getPR:()=>PR,setYaw:v=>{yaw=v;},setPitch:v=>{pitch=v;},getW:()=>W,toggleWalk,startApp,quiet:()=>{lastTouch=performance.now()+1e9;}};

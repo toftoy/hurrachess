@@ -649,7 +649,7 @@ function handleEvents(evs,t){
   });
 }
 
-const w={scene,audio:'nordlys',audioLayer:layer,start:[0,ground(0,6)+1.7,6],orbs:[],disc:DISC,post:{bloom:1},shadows:true,
+const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser, syng lyst mot nordlyset, klapp for ekko, vær stille for revene. 8 ting å oppdage. Se rett ned for å stoppe.',start:[0,ground(0,6)+1.7,6],orbs:[],disc:DISC,post:{bloom:1},shadows:true,
   move:{speed:2.1,flight:false,ground:(x,z)=>ground(x,z)+1.7,limit:125,circles,rooms:[cab.room]},
   onEnter(){startMic();nextHint=tNow+2.5;toast('Dalen sover. Stemmen din vekker den.',4.5);},
   onLeave(){stopMic();},
