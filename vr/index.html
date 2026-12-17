@@ -294,11 +294,11 @@ function updateBursts(dt){
     if(b.age>b.life){b.scene.remove(b.pts);b.pts.geometry.dispose();b.pts.material.dispose();bursts.splice(k,1);}
   }
 }
-const orbGeo=new T.OctahedronGeometry(.3,0);
+const orbGeo=new T.OctahedronGeometry(.22,0);
 function makeOrb(pos){
   const g=new T.Group();g.position.copy(pos);
   const core=new T.Mesh(orbGeo,new T.MeshBasicMaterial({color:C(0xffd75e),toneMapped:false}));
-  const glow=glowSprite('255,210,90',2.6,.95);
+  const glow=glowSprite('255,210,90',1.7,.8);
   const beam=new T.Mesh(new T.CylinderGeometry(.1,.1,80,8,1,true),new T.MeshBasicMaterial({color:C(0xffd75e),transparent:true,opacity:.3,blending:T.AdditiveBlending,depthWrite:false,fog:false}));
   beam.position.y=40;g.add(core,glow,beam);g.userData={core,base:pos.y};return g;
 }
@@ -370,7 +370,11 @@ function buildWinter(){
 
   // ---- hytter du kan gå inn i ----
   const WD=6.4,DP=5.2,HT=2.8,TK=.24,DOOR=1.5,PLAZA=new T.Vector3(0,0,-4.5);
-  const woodIn=std(0x9a7a52),woodDark=std(0x4a3222),floorM=std(0x7a5a3a),stone=std(0x7b7f88);
+  function plankTex(){const c=document.createElement('canvas');c.width=64;c.height=256;const x=c.getContext('2d');x.fillStyle='#b08a5c';x.fillRect(0,0,64,256);
+    for(let y=0;y<256;y+=32){x.fillStyle='rgba(60,35,15,.55)';x.fillRect(0,y,64,3);x.fillStyle='rgba(255,230,190,.12)';x.fillRect(0,y+3,64,5);}
+    for(let i=0;i<60;i++){x.fillStyle='rgba(70,40,15,.12)';x.fillRect(Math.random()*64,Math.random()*256,1,rnd(6,24));}
+    const t=srgb(new T.CanvasTexture(c));t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(2,1);return t;}
+  const woodIn=new T.MeshStandardMaterial({map:plankTex(),roughness:.9}),woodDark=std(0x4a3222),floorM=std(0x7a5a3a),stone=std(0x7b7f88);
   const wallCols=[0x8a2b22,0xb7752f,0xd9d2c0,0x2f5d8a,0x7a2f2f,0xa8452a,0x5c7a4a,0xc9b27a];
   const cabins=[],rooms=[],circles=[];
   const cabinAt=[[-18,-28],[16,-30],[32,-10],[-24,14],[10,28],[-8,-44],[30,18],[46,-28]];
@@ -784,7 +788,7 @@ function lightSerpent(scene,n,rgbA,rgbB){
 }
 function buildCoaster(){
   const scene=new T.Scene();scene.background=new T.Color(0x140a2e);scene.fog=new T.FogExp2(C(0x2a1448),.0030);
-  scene.add(skyDome(0x120a3c,0xff7ab8,2600));scene.add(starField(2600,2200,1.8));
+  scene.add(skyDome(0x120a3c,0x8a3a9a,2600));scene.add(starField(2600,2200,1.8));
   scene.add(HL(0xc3b0ff,0x6a2a7a,1.15));const sunL=DL(0xffdff4,1.2);sunL.position.set(150,250,100);scene.add(sunL);
   [[-520,330,-720,70,0xffd6ee,'255,200,235'],[720,240,-520,36,0xaee6ff,'160,225,255'],[100,420,700,26,0xfff2b0,'255,240,170']].forEach(([x,y,z,r,c,g])=>{
     const m=new T.Mesh(new T.SphereGeometry(r,24,16),new T.MeshBasicMaterial({color:C(c),fog:false}));m.position.set(x,y,z);scene.add(m);
