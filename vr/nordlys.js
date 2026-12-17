@@ -43,7 +43,7 @@ function H(x,z){
   const dc=Math.hypot(x-CAB.x,z-CAB.z),cf=1-sstep(5.5,11,dc);h=h*(1-cf)+CABY*cf;
   return h;
 }
-const ground=(x,z)=>Math.max(H(x,z),LAKEY+.03);
+const ground=(x,z)=>Math.hypot(x-LAKE.x,z-LAKE.z)<LAKE.r+5?Math.max(H(x,z),LAKEY+.03):H(x,z);
 
 const scene=new T.Scene();
 const HZ=new T.Color(0x13233c);
@@ -421,9 +421,9 @@ function plantTree(x,z,col,grow=0){
 /* ---------- sopp ---------- */
 function mushGeo(){
   const lathe=(pts,seg)=>new T.LatheGeometry(pts.map(([x,y])=>new T.Vector2(x,y)),seg);
-  const capP=[[.001,1.0],[.2,.985],[.38,.92],[.52,.8],[.6,.66],[.6,.585],[.5,.58],[.32,.62],[.12,.655],[.001,.66]],nc=capP.length;
+  const capP=[[.001,1.0],[.2,.985],[.38,.92],[.52,.8],[.6,.66],[.6,.585],[.5,.58],[.32,.62],[.12,.655],[.001,.66]].reverse(),nc=capP.length;
   const cap=lathe(capP,14),stem=lathe([[.001,0],[.11,0],[.09,.22],[.075,.45],[.08,.64],[.001,.64]],7);
-  const parts=[[cap,j=>j>=5?1:.28,nc],[stem,()=>.12,6]],pos=[],nor=[],em=[],idx=[];
+  const parts=[[cap,j=>j<=4?1:.28,nc],[stem,()=>.12,6]],pos=[],nor=[],em=[],idx=[];
   parts.forEach(([g,f,np])=>{const b=pos.length/3,p=g.attributes.position,n=g.attributes.normal;
     for(let i=0;i<p.count;i++){pos.push(p.getX(i),p.getY(i),p.getZ(i));nor.push(n.getX(i),n.getY(i),n.getZ(i));em.push(f(i%np));}
     const ix=g.index.array;for(let i=0;i<ix.length;i++)idx.push(ix[i]+b);});
@@ -435,16 +435,17 @@ const mMat=new T.MeshStandardMaterial({color:C(0xb8b0cc),roughness:.5});
 mMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,mU);
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aEm;varying float vEm;varying vec3 vLP;').replace('#include <begin_vertex>','#include <begin_vertex>\nvEm=aEm;vLP=position;');
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform float uMG;varying float vEm;varying vec3 vLP;')
-  .replace('#include <color_fragment>','#include <color_fragment>\n#ifdef USE_INSTANCING_COLOR\ndiffuseColor.rgb=mix(diffuse*.5,vColor*.22,smoothstep(.55,.75,vLP.y));\n#endif')
+  .replace('#include <color_fragment>','#include <color_fragment>\n#ifdef USE_INSTANCING_COLOR\ndiffuseColor.rgb=mix(diffuse*.55,vColor*.5+.08,smoothstep(.55,.75,vLP.y));\n#endif')
   .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
   #ifdef USE_INSTANCING_COLOR
   float spots=smoothstep(.18,.1,length(fract(vec2(atan(vLP.z,vLP.x)*1.6,vLP.y*7.))-.5))*step(.72,vLP.y)*.8;
   float rim=smoothstep(.45,.6,length(vLP.xz))*step(.55,vLP.y);
   float under=smoothstep(.62,.56,vLP.y)*step(.5,vLP.y);
-  totalEmissiveRadiance+=vColor*uMG*(vEm*vEm*1.1+spots*1.4+rim*.9+under*.8+.12);
+  float capG=smoothstep(.6,.9,vLP.y)*(.35+.65*(1.-length(vLP.xz)/.62));
+  totalEmissiveRadiance+=vColor*uMG*(vEm*vEm*1.1+spots*1.4+rim*.9+under*.8+capG*.55+.15);
   #endif`);};
-const mush=new T.InstancedMesh(mushGeo(),mMat,MUSHN);mush.frustumCulled=false;mush.count=0;
-{const dm=new T.Object3D();dm.scale.setScalar(0);dm.updateMatrix();for(let i=0;i<MUSHN;i++){mush.setMatrixAt(i,dm.matrix);mush.setColorAt(i,new T.Color(1,1,1));}}
+const mush=new T.InstancedMesh(mushGeo(),mMat,MUSHN);mush.frustumCulled=false;
+{const dm=new T.Object3D();dm.scale.setScalar(0);dm.updateMatrix();for(let i=0;i<MUSHN;i++){mush.setMatrixAt(i,dm.matrix);mush.setColorAt(i,new T.Color(1,1,1));}mush.count=0;}
 scene.add(mush);
 const shrooms=[];let mNext=0;
 function spawnMush(x,z,col,s){
@@ -656,7 +657,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,start:[0,ground(0,6)+1.7,6],orbs
   onTap(){fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,
-  debug:{foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,get S(){return S;}},
+  debug:{foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
   update(t,dt){
     tNow=t;U.uTime.value=t;sky.position.copy(rig.position);
     // ---- lytt ----
@@ -790,7 +791,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,start:[0,ground(0,6)+1.7,6],orbs
     {const s=Math.sin(cab.yaw),co=Math.cos(cab.yaw),dx=px-cab.x,dz=pz-cab.z,lx=dx*co-dz*s,lz=dx*s+dz*co;
      const inside=Math.abs(lx)<kit.WD/2-.1&&Math.abs(lz)<kit.DP/2-.1;indoor+=((inside?1:0)-indoor)*Math.min(1,dt*4);
      cab.inn.visible=Math.hypot(dx,dz)<18;AU.indoor=indoor;X.setSlow(1-.5*indoor);
-     cabLight.intensity=1.8*indoor;cabFire.intensity=(.9+.25*Math.sin(t*13)+.15*Math.sin(t*23))*(1+fireBoost)*(.4+.6*indoor);
+     cabLight.intensity=1.2*indoor;cabFire.intensity=(.9+.25*Math.sin(t*13)+.15*Math.sin(t*23))*(1+fireBoost)*(.4+.6*indoor);
      cab.fireGlow.scale.setScalar(1.6*(1+fireBoost*.6)*(1+.08*Math.sin(t*11)));
      cab.smoke.forEach(o=>{const f=(t*.16+o.ph)%1;o.s.position.set(cab.chim.x+f*1.4*(1+wind*3)+Math.sin(t+o.ph*9)*.2,cab.chim.y+f*5,cab.chim.z);o.s.scale.setScalar(.8+f*2.6);o.s.material.opacity=(1-f)*.3*Math.min(1,f*6);});
      porch.intensity=1.1+.08*Math.sin(t*7);}
