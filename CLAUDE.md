@@ -19,6 +19,7 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - `vr/lib/` – three.js **r128** (`three.min.js`, `GLTFLoader.js`, `SkeletonUtils.js`) fra npm `three@0.128.0`. Ikke oppgrader uten å teste shader-injeksjonene.
 - `vr/assets/fox.glb` – Khronos glTF-Sample-Models «Fox». Modell: PixelMannen (CC0). Rigging/animasjon: tomkranis (CC-BY 4.0). glTF-konvertering: @AsoboStudio og @scurest. Kreditering kreves for CC-BY-delen.
 
+- `vr/assets/stag.glb`, `deer.glb`, `husky.glb` – Quaternius «Ultimate Animated Animals» (CC0). Hentet fra npm-pakken `@netforge/asset-library-files` (optimaliserte CC0-kopier, NOTICE krediterer Quaternius) fordi Google Drive ga «Quota exceeded». Pakket ut med gltf-transform: meshopt og kvantisering fjernet, duplikatanimasjoner (`AnimalArmature|…`) og ubrukte klipp slettet. Klipp: Idle, Idle_2, Idle_Headlow/Idle_2_HeadLow, Eating, Walk, Gallop.
 - `vr/assets/tex/` – Poly Haven (CC0): `snow_02` (snow_nor 1k, snow_diff 512), `wood_planks` (planks_*), `weathered_planks` (floor_*). Skalert ned og komprimert med PIL (q80). Snøen brukes i terreng-shaderen via world-xz (`uSnowN`, `uSnowD`), plankene i `cabinKit()`.
 
 ## Nordlysekko: hva lyd gjør
@@ -31,6 +32,8 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 | Stillhet | revene kommer nærmere og setter seg |
 | Melodi (flere toner) | dalen synger den tilbake (pentaton, FM-klokker) |
 | All sang og nynning (akkumulert «varme») | julelys tennes i granene (nedenfra og opp, nærmeste foran deg først) og vinduer tennes i 8 gårder i liene, med en liten klokke per lys |
+| Syng lyst nær glenna | reinflokken (2 bukker, 3 simler) slutter å beite og snur seg mot deg. Klapp får dem til å galoppere bort |
+| Syng nær huskyen | huskyen ved hytta følger deg når du kommer nær, og hyler med når du synger (syntetisert hyl) |
 | Syng mens du ser mot isen | et gyllent hologram av ildreven (fox.glb ×34) bygges opp av skannelinjer på isen og snur seg mot deg |
 
 ## Lærdommer (three r128 / Safari)
@@ -48,6 +51,8 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - Hologram av skinnet modell: `MeshBasicMaterial` har ikke `objectNormal` i r128 (bare med envmap), og normalene etter skinning var ubrukelige. Regn normalen i fragment-shaderen med `cross(dFdx(v),dFdy(v))` (`material.extensions={derivatives:true}`). Bruk additiv blending med kun FrontSide og lav styrke, ellers blir det en mettet hvit klatt. Varm farge gir kontrast mot det turkise nordlyset.
 - `setColorAt` multipliserer med vertex-fargene. Hus med snøtak trenger egen geometri per husfarge, ellers blir snøen rød.
 - Teksturer: photo-teksturer kolliderer med low-poly-stilen på steiner og trær. Bruk dem der man kommer nær (hyttevegger, gulv) og som normalkart på snøen. Snøens farge-tekstur brukes bare svakt (35 %, kun nær), ellers synes gjentakelsen.
+- Skinnede modeller (Quaternius): `Box3.setFromObject` måler geometrien, men skjelettet har egen skala (ca. 1/100). Mål høyden med `SkinnedMesh.boneTransform` på et utvalg punkter (`sizeTo()` i nordlys.js).
+- Google Drive-nedlastinger (Quaternius) krever både drive.google.com og drive.usercontent.google.com, og populære filer gir «Quota exceeded». Se etter CC0-kopier på npm først.
 - Kommentarer i én-linjes kode: bruk `/* */`, aldri `//` midt på en linje.
 - MediaPipe: `detectForVideo` er synkron på hovedtråden. Kjør maks ~10 Hz og senk frekvensen hvis den er treg (`max(90, ms*7)` ms). WASM er 15 MB, så ikke vendor den.
 
@@ -65,4 +70,4 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - SwiftShader-fps sier ingenting om iPhone. Mål på ekte telefon: det finnes en fps-/PR-visning i HUD-en og ms-visning på håndknappen.
 
 ## Nettverk i sky-containeren
-cdn.jsdelivr.net er blokkert (MediaPipe testes med `?mp=` mot en lokal kopi fra npm). Poly Haven (polyhaven.com, dl.polyhaven.org), Kenney, Quaternius og Freesound er åpnet fra 18.12.2026. Freesound krever innlogging eller API-nøkkel for nedlasting. npm, raw.githubusercontent.com og storage.googleapis.com virker. GitHub Pages-API og github.io er ikke tilgjengelige, så publisering kan ikke verifiseres herfra.
+cdn.jsdelivr.net er blokkert (MediaPipe testes med `?mp=` mot en lokal kopi fra npm). Poly Haven (polyhaven.com, dl.polyhaven.org), Kenney (avviser automatiske nedlastinger med 403), Quaternius, Freesound, drive.google.com og drive.usercontent.google.com er åpnet fra 18.12.2026. Freesound krever innlogging eller API-nøkkel for nedlasting. npm, raw.githubusercontent.com og storage.googleapis.com virker. GitHub Pages-API og github.io er ikke tilgjengelige, så publisering kan ikke verifiseres herfra.

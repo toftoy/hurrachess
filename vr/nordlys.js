@@ -647,7 +647,9 @@ const DISC=[
   {id:'song',icon:'🎶',text:'Himmelen synger tilbake',hint:'Syng en liten melodi, og lytt'},
   {id:'corona',icon:'👑',text:'Nordlyskrona',hint:'Hold en lys tone lenge'},
   {id:'lights',icon:'🎄',text:'Det tennes lys i dalen',hint:'Syng videre, så tennes lysene'},
-  {id:'holo',icon:'✨',text:'Nordlysreven står fram av lys',hint:'Syng mot det islagte vannet'}
+  {id:'holo',icon:'✨',text:'Nordlysreven står fram av lys',hint:'Syng mot det islagte vannet'},
+  {id:'herd',icon:'🦌',text:'Reinflokken lytter til deg',hint:'Syng lyst for flokken i glenna'},
+  {id:'husky',icon:'🐕',text:'Hunden hyler med deg',hint:'Gå til hytta og syng for hunden'}
 ];
 const hueCol=(h,s,l)=>new T.Color().setHSL(((h%1)+1)%1,s,l);
 
@@ -795,6 +797,89 @@ function updHolo(t,dt,voice){
     const want=Math.atan2(rig.position.x-holo.ix,rig.position.z-holo.iz)+1.15; /* på skrå: profilen syns */let dy=want-holo.yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));holo.yaw+=dy*Math.min(1,dt*.6);holo.o.rotation.y=holo.yaw;}}
 }
 
+/* ---------- dyr: reinflokk i glenna og husky ved hytta (Quaternius, CC0) ---------- */
+const herd=[],HERD={x:2,z:-40,r:14};let husky=null;
+function animalRig(gl,scale){
+  const o=T.SkeletonUtils.clone(gl.scene);o.scale.setScalar(scale);
+  o.traverse(n=>{if(n.isMesh||n.isSkinnedMesh){n.castShadow=true;n.frustumCulled=false;if(n.material){n.material=n.material.clone();n.material.roughness=.9;n.material.metalness=0;}}});
+  const mixer=new T.AnimationMixer(o),acts={};
+  gl.animations.forEach(a=>{const ac=mixer.clipAction(a);ac.play();ac.setEffectiveWeight(0);acts[a.name]={ac,w:0};});
+  return{o,mixer,acts,cur:null};
+}
+function animPlay(a,name,dt){
+  if(!a.acts[name])name=Object.keys(a.acts).find(k=>k.startsWith('Idle'))||Object.keys(a.acts)[0];
+  if(a.cur!==name){if(a.acts[name]&&a.cur===null)a.acts[name].w=1;a.cur=name;}
+  for(const k in a.acts){const s=a.acts[k];s.w+=((k===name?1:0)-s.w)*Math.min(1,dt*4);s.ac.setEffectiveWeight(s.w);}
+  a.mixer.update(dt);
+}
+// skinnede modeller: bounding-boksen til geometrien stemmer ikke (skjelettet har egen skala); mål de faktiske skinnede punktene
+function sizeTo(o,h){o.updateMatrixWorld(true);const b=new T.Box3(),v=V3();
+  o.traverse(n=>{if(!n.isSkinnedMesh)return;n.skeleton.update();const c=n.geometry.attributes.position.count;for(let i=0;i<c;i+=7){n.boneTransform(i,v);v.applyMatrix4(n.matrixWorld);b.expandByPoint(v);}});
+  if(b.isEmpty())b.setFromObject(o);const cur=b.max.y-b.min.y||1;o.scale.multiplyScalar(h/cur);}
+{
+  const L=new T.GLTFLoader();
+  const spawnHerd=(gl,n,h)=>{for(let i=0;i<n;i++){const a=animalRig(gl,1);sizeTo(a.o,h*rr(.92,1.06));
+    const ang=R()*TAU,d=rr(2,HERD.r*.7),x=HERD.x+Math.cos(ang)*d,z=HERD.z+Math.sin(ang)*d;
+    a.o.position.set(x,ground(x,z),z);scene.add(a.o);
+    herd.push(Object.assign(a,{x,z,yaw:R()*TAU,state:'graze',timer:rnd(1,6),tx:x,tz:z,sp:0,look:0,ph:R()*9}));}};
+  // reinsdyr er gråbrune: trekk pelsfargene mot grått
+  const greyish=gl=>{gl.scene.traverse(n=>{if(n.material&&n.material.color){const c=n.material.color,l=c.r*.3+c.g*.59+c.b*.11;c.lerp(new T.Color(l,l,l*1.04),.45).multiplyScalar(.9);}});return gl;};
+  L.load('assets/stag.glb',gl=>spawnHerd(greyish(gl),2,2.05),undefined,()=>{});
+  L.load('assets/deer.glb',gl=>spawnHerd(greyish(gl),3,1.6),undefined,()=>{});
+  L.load('assets/husky.glb',gl=>{const a=animalRig(gl,1);sizeTo(a.o,.92);
+    const x=CAB.x-3,z=CAB.z+6;a.o.position.set(x,ground(x,z),z);scene.add(a.o);
+    husky=Object.assign(a,{x,z,yaw:0,state:'rest',home:{x,z},sp:0,singT:0,howlCool:0});},undefined,()=>{});
+}
+function animalsClap(){
+  herd.forEach(a=>{const dx=a.x-rig.position.x,dz=a.z-rig.position.z,d=Math.hypot(dx,dz)||1;if(d>70)return;
+    a.state='flee';a.timer=rnd(2.2,3.2);a.tx=a.x+dx/d*22;a.tz=a.z+dz/d*22;});
+  if(husky&&husky.state!=='rest'){husky.state='startle';husky.timer=.8;}
+}
+function howl(x,z){
+  if(!AU.ctx)return;ear&&ear.mute(3.2);const c=AU.ctx,t=c.currentTime,o=c.createOscillator(),o2=c.createOscillator(),f=c.createBiquadFilter(),g=c.createGain(),v=c.createOscillator(),vg=c.createGain();
+  o.type='sawtooth';o2.type='sine';f.type='bandpass';f.Q.value=2.2;
+  const f0=rnd(380,440);[o,o2].forEach(q=>{q.frequency.setValueAtTime(f0*.8,t);q.frequency.linearRampToValueAtTime(f0*1.35,t+.7);q.frequency.linearRampToValueAtTime(f0*1.25,t+2);q.frequency.linearRampToValueAtTime(f0*.9,t+2.7);});
+  f.frequency.setValueAtTime(900,t);f.frequency.linearRampToValueAtTime(1500,t+.8);f.frequency.linearRampToValueAtTime(800,t+2.7);
+  v.frequency.value=5.5;vg.gain.value=9;v.connect(vg);vg.connect(o.frequency);vg.connect(o2.frequency);
+  g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.35);g.gain.setValueAtTime(.05,t+2);g.gain.exponentialRampToValueAtTime(.0001,t+2.9);
+  o.connect(f);f.connect(g);const g2=c.createGain();g2.gain.value=.35;o2.connect(g2);g2.connect(g);g.connect(out(panTo(x,z),.7));
+  [o,o2,v].forEach(q=>{q.start(t);q.stop(t+3);});
+}
+function turnTo(a,tx,tz,dt,rate){const want=Math.atan2(tx-a.x,tz-a.z);let dy=want-a.yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));a.yaw+=dy*Math.min(1,dt*rate);return Math.abs(dy);}
+function updAnimals(t,dt,voice){
+  const px=rig.position.x,pz=rig.position.z;
+  herd.forEach(a=>{
+    const dP=Math.hypot(a.x-px,a.z-pz);a.timer-=dt;let anim='Eating',spd=0;
+    if(a.state==='flee'){anim='Gallop';spd=7;turnTo(a,a.tx,a.tz,dt,5);if(a.timer<=0){a.state='walk';a.tx=HERD.x+rnd(-HERD.r,HERD.r)*.6;a.tz=HERD.z+rnd(-HERD.r,HERD.r)*.6;}}
+    else if(S.high>.2&&dP<75){a.look=Math.min(1,a.look+dt*1.5);}
+    else a.look=Math.max(0,a.look-dt*.4);
+    if(a.state!=='flee'){
+      if(a.look>.3){anim='Idle';turnTo(a,px,pz,dt,1.2);if(a.look>.9&&dP<60)discover('herd');}
+      else if(dP<7){a.state='walk';const dx=a.x-px,dz=a.z-pz,d=dP||1;a.tx=a.x+dx/d*8;a.tz=a.z+dz/d*8;}
+      if(a.look<=.3){
+        if(a.state==='walk'){anim='Walk';spd=1.1;turnTo(a,a.tx,a.tz,dt,2.5);if(Math.hypot(a.tx-a.x,a.tz-a.z)<1){a.state='graze';a.timer=rnd(4,12);}}
+        else{anim=(Math.sin(t*.13+a.ph)>.2)?'Eating':(a.acts.Idle_Headlow?'Idle_Headlow':'Idle');
+          if(a.timer<=0){a.state='walk';const an=R()*TAU,d=rr(0,HERD.r);a.tx=HERD.x+Math.cos(an)*d;a.tz=HERD.z+Math.sin(an)*d;}}
+      }
+    }
+    a.sp+=(spd-a.sp)*Math.min(1,dt*3);a.x+=Math.sin(a.yaw)*a.sp*dt;a.z+=Math.cos(a.yaw)*a.sp*dt;
+    a.o.position.set(a.x,ground(a.x,a.z),a.z);a.o.rotation.y=a.yaw;
+    if(dP<120)animPlay(a,anim,dt);
+  });
+  if(husky){const h=husky,dP=Math.hypot(h.x-px,h.z-pz);let anim='Idle',spd=0;h.howlCool-=dt;
+    h.singT=voice>.3?h.singT+dt:Math.max(0,h.singT-dt*2);
+    if(h.state==='rest'){anim=Math.sin(t*.2)>0?'Idle_2':'Idle';if(dP<9)h.state='follow';}
+    else if(h.state==='startle'){h.timer-=dt;anim='Idle';if(h.timer<=0)h.state='follow';}
+    else if(h.state==='follow'){
+      if(h.singT>1.2&&dP<25){anim=h.acts.Idle_2_HeadLow?'Idle':'Idle';turnTo(h,px,pz,dt,2);
+        if(h.howlCool<=0){h.howlCool=6;howl(h.x,h.z);discover('husky');}}
+      else if(dP>3.2){spd=dP>12?6:2.2;anim=dP>12?'Gallop':'Walk';turnTo(h,px,pz,dt,4);}
+      else{turnTo(h,px,pz,dt,1.5);anim='Idle_2';}
+    }
+    h.sp+=(spd-h.sp)*Math.min(1,dt*4);h.x+=Math.sin(h.yaw)*h.sp*dt;h.z+=Math.cos(h.yaw)*h.sp*dt;
+    h.o.position.set(h.x,ground(h.x,h.z),h.z);h.o.rotation.y=h.yaw;animPlay(h,anim,dt);}
+}
+
 // litt liv fra start, så dalen ikke er tom
 paintLife(-10,-15,7,4);for(let k=0;k<9;k++){const a=rnd(0,TAU),d=rnd(1,6);spawnMush(-10+Math.cos(a)*d,-15+Math.sin(a)*d,hueCol(.48+rnd(-.04,.04),.7,.55),rnd(.12,.26));}
 {const t0=plantTree(-11,-16,hueCol(.47,.85,.55),.75);t0.mesh.scale.multiplyScalar(.8);t0.tips.p.scale.copy(t0.mesh.scale);}
@@ -805,6 +890,7 @@ function gazeGround(dist){head.getWorldDirection(gz);gz.negate();gz.y=0;if(gz.le
 function handleEvents(evs,t){
   evs.forEach(e=>{
     if(e.type==='clap'){
+      animalsClap();
       lastClap=t;pulse(rig.position.x,rig.position.z,new T.Color(.55,.85,1),1.1+(e.strength||0)*.4);echoClap();discover('echo');
       mU.uMG.value=3;aurSurge(.5);
       for(let i=0;i<WN;i++){const dx=wisp.pos[i*3]-rig.position.x,dz=wisp.pos[i*3+2]-rig.position.z,d=Math.hypot(dx,dz)||1;if(d<25){wv[i*3]+=dx/d*7;wv[i*3+1]+=3;wv[i*3+2]+=dz/d*7;}}
@@ -824,7 +910,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
   onTap(){if(!mic&&!micAsk&&!w.fake){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,
-  debug:{holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
+  debug:{herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
   update(t,dt){
     tNow=t;U.uTime.value=t;sky.position.copy(rig.position);
     // ---- lytt ----
@@ -839,7 +925,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
     handleEvents(S.events,t);
     singCool-=dt;
     const voice=Math.max(S.low,S.high);
-    warm+=dt*voice*.55;while(warm>=1){warm-=1;lightNext();}updLights(t);updHolo(t,dt,voice);
+    warm+=dt*voice*.55;while(warm>=1){warm-=1;lightNext();}updLights(t);updHolo(t,dt,voice);updAnimals(t,dt,voice);
 
     // ---- nordlys ----
     if(S.high>.15){highRun+=dt;highAcc+=dt;}else highRun=Math.max(0,highRun-dt*2);
