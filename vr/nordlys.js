@@ -198,11 +198,13 @@ float hsh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`).
   gL=texture2D(uLife,(wp-uLifeBox.xy)/uLifeBox.z+.5);
   float thr=.12+.8*(nA.r*.65+nB.g*.35);
   gLife=gL.r-thr;
-  gMoss=smoothstep(-.02,.1,gLife);
+  float gSoft=smoothstep(-.15,.25,gLife);                       // lys under snøen
+  gMoss=0.;                                                    // ingen mose: snøen skal bli
   float rock=smoothstep(.78,.6,vWN.y);
   vec3 mossC=mix(vec3(.025,.06,.045),vec3(.06,.13,.07),nB.r)*(.8+.4*nA.g);
   diffuseColor.rgb*=.82+.22*nA.g;
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.09,.1,.13)*(.7+.6*nB.r),rock);
+  diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*mix(vec3(1.),uGlow*.35+.75,.5),gSoft*(1.-rock)*.35);
   diffuseColor.rgb=mix(diffuseColor.rgb,mossC,gMoss);`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.6,gMoss);')
   .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
   {float e=.35;vec2 q=wp*.21;float h0=texture2D(uNoise,q).g,hx=texture2D(uNoise,q+vec2(.004,0.)).g,hz=texture2D(uNoise,q+vec2(0.,.004)).g;
@@ -212,11 +214,13 @@ float hsh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`).
   .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
   float vn=texture2D(uNoise,wp*.05).a,vn2=texture2D(uNoise,wp*.16+.3).a;
   float fade=1.-smoothstep(25.,70.,gDist);
-  float vein=max(1.-smoothstep(0.,.018,abs(vn-.5)),(1.-smoothstep(0.,.012,abs(vn2-.5)))*.55)*fade;
+  float vein=(1.-smoothstep(0.,.06,abs(vn-.5)))*fade; // bred og myk: lysårer under snøen, ikke streker
   float lifeV=smoothstep(-.06,.12,gLife);
   float flow=pow(.5+.5*sin(uTime*1.6-vn*60.+vn2*10.),3.);
-  vec2 cell=floor(wp*7.);float dots=step(.985,hsh(cell))*smoothstep(.32,.1,length(fract(wp*7.)-.5))*gMoss*fade;
-  totalEmissiveRadiance+=uGlow*(vein*lifeV*(.08+.55*flow)*(.4+gL.g*2.4)+dots*(.5+.5*sin(uTime*2.+hsh(cell+1.)*30.))+gL.g*gMoss*.12);
+  vec2 cell=floor(wp*9.);float hc=hsh(cell);
+  float dots=step(.93,hc)*smoothstep(.2,.04,length(fract(wp*9.)-.5-vec2(hsh(cell+5.)-.5,hsh(cell+9.)-.5)*.5))*gSoft*(1.-smoothstep(6.,35.,gDist));
+  float under=gSoft*(.55+.45*nA.r);
+  totalEmissiveRadiance+=uGlow*(under*(.065+gL.g*.22)+vein*lifeV*(.03+.14*flow)+dots*(.9+.65*pow(.5+.5*sin(uTime*1.7+hc*40.),4.))+gMoss*(.03+gL.g*.1))*(1.-rock*.7);
   vec3 Vd=normalize(cameraPosition-vWP);
   vec2 sc=floor(wp*18.);float hs=hsh(sc);float grain=smoothstep(.22,.05,length(fract(wp*18.)-.5-vec2(hsh(sc+3.)-.5,hsh(sc+7.)-.5)*.5));
   float tw=pow(max(0.,sin(hs*900.+dot(Vd,vec3(31.,17.,23.)))),10.);
@@ -394,7 +398,7 @@ function treeGeo(sd){
 }
 const TREEV=[0,1,2,3,4].map(i=>treeGeo(900+i*13));
 function treeMat(u){
-  const m=new T.MeshStandardMaterial({color:C(0x1f1b2e),roughness:.8});
+  const m=new T.MeshStandardMaterial({color:C(0x5f6474),roughness:.8});
   m.onBeforeCompile=sh=>{Object.assign(sh.uniforms,u,{uTime:U.uTime,uWind:U.uWind});
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float aG;attribute vec3 aCP;uniform float uGrow,uTime,uWind;varying float vG;')
     .replace('#include <begin_vertex>',`vec3 transformed=position;float gf=1.-smoothstep(uGrow-.07,uGrow,aG);
@@ -404,7 +408,7 @@ function treeMat(u){
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
       float front=exp(-pow((vG-uGrow)*16.,2.))*step(.02,1.-uGrow+.02);
       float sap=pow(.5+.5*sin(vG*38.-uTime*4.5),6.)*smoothstep(0.,.08,uGrow-vG);
-      totalEmissiveRadiance+=uCol*(front*1.4+sap*(.12+uE*1.1)+.015+uE*.05);`);};
+      totalEmissiveRadiance+=uCol*(front*1.2+sap*(.1+uE*.8)+.02+uE*.04);`);};
   return m;
 }
 const gtrees=[];
@@ -413,7 +417,7 @@ function plantTree(x,z,col,grow=0){
   const v=TREEV[Math.floor(Math.random()*TREEV.length)],u={uGrow:{value:grow},uE:{value:0},uCol:{value:col.clone()}};
   const mesh=new T.Mesh(v.g,treeMat(u));const s=rnd(1,1.45);mesh.scale.setScalar(s);mesh.rotation.y=rnd(0,TAU);mesh.position.set(x,H(x,z),z);mesh.castShadow=true;scene.add(mesh);
   const tp=glowPoints(v.tips.length,true);tp.p.position.copy(mesh.position);tp.p.rotation.copy(mesh.rotation);tp.p.scale.copy(mesh.scale);
-  const ag=tp.g.attributes.aG.array;v.tips.forEach((t,i)=>{tp.pos.set([t.p.x,t.p.y,t.p.z],i*3);tp.size[i]=rnd(.09,.17);ag[i]=t.g;});
+  const ag=tp.g.attributes.aG.array;v.tips.forEach((t,i)=>{tp.pos.set([t.p.x,t.p.y,t.p.z],i*3);tp.size[i]=rnd(.05,.1);ag[i]=t.g;});
   tp.u.uGrow=u.uGrow;tp.u.uE=u.uE;tp.u.uCol=u.uCol;scene.add(tp.p);
   const circ={x,z,r:.4*s};circles.push(circ);
   const o={mesh,tips:tp,u,x,z,s,circ,tipW:v.tips.map(t=>t.p.clone().applyEuler(mesh.rotation).multiplyScalar(s).add(mesh.position))};gtrees.push(o);return o;
@@ -640,7 +644,7 @@ const DISC=[
 const hueCol=(h,s,l)=>new T.Color().setHSL(((h%1)+1)%1,s,l);
 
 // litt liv fra start, så dalen ikke er tom
-paintLife(-10,-15,7,4);for(let k=0;k<9;k++){const a=rnd(0,TAU),d=rnd(1,6);spawnMush(-10+Math.cos(a)*d,-15+Math.sin(a)*d,hueCol(.48+rnd(-.04,.04),.8,.55),rnd(.2,.5));}
+paintLife(-10,-15,7,4);for(let k=0;k<9;k++){const a=rnd(0,TAU),d=rnd(1,6);spawnMush(-10+Math.cos(a)*d,-15+Math.sin(a)*d,hueCol(.48+rnd(-.04,.04),.7,.55),rnd(.12,.26));}
 {const t0=plantTree(-11,-16,hueCol(.47,.85,.55),.75);t0.mesh.scale.multiplyScalar(.8);t0.tips.p.scale.copy(t0.mesh.scale);}
 
 const gz=V3(),tmpC=new T.Color();
@@ -712,7 +716,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
       front.last=t;front.R=Math.min(26,front.R+dt*(1.4+4*S.low));paintLife(front.x,front.z,front.R);
       if(front.tree){front.tree.u.uGrow.value=Math.min(1,front.tree.u.uGrow.value+dt*(.1+.12*S.low));}
       if(Math.random()<dt*(2+5*S.low)){const a=rnd(0,TAU),d=front.R*rnd(.55,.95),x=front.x+Math.cos(a)*d,z=front.z+Math.sin(a)*d;
-        if(Math.hypot(x-LAKE.x,z-LAKE.z)>LAKE.r+1&&Math.hypot(x-CAB.x,z-CAB.z)>6){const n=Math.random()<.3?4:1;for(let k=0;k<n;k++)spawnMush(x+rnd(-.6,.6),z+rnd(-.6,.6),tmpC.copy(front.col).offsetHSL(rnd(-.07,.07),0,rnd(-.1,.05)).clone(),rnd(.18,.48)*(Math.random()<.07?2:1));}}
+        if(Math.hypot(x-LAKE.x,z-LAKE.z)>LAKE.r+1&&Math.hypot(x-CAB.x,z-CAB.z)>6){const n=Math.random()<.35?3:1;for(let k=0;k<n;k++)spawnMush(x+rnd(-.6,.6),z+rnd(-.6,.6),tmpC.copy(front.col).offsetHSL(rnd(-.07,.07),0,rnd(-.1,.05)).clone(),rnd(.1,.24));}}
       if(front.R>12&&front.n<2&&Math.random()<dt*.5&&gtrees.length<16){const a=rnd(0,TAU),x=front.x+Math.cos(a)*front.R*.7,z=front.z+Math.sin(a)*front.R*.7;
         if(Math.hypot(x-LAKE.x,z-LAKE.z)>LAKE.r+2&&Math.hypot(x-CAB.x,z-CAB.z)>8){front.n++;const tr=plantTree(x,z,front.col,0);tr.auto=true;}}
       if(lowAcc>2)discover('grow');

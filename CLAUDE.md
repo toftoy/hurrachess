@@ -22,7 +22,7 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 ## Nordlysekko: hva lyd gjør
 | Lyd | Respons |
 |---|---|
-| Dyp nynning (f0 < 290 Hz) | mose/lys sprer seg på bakken, glødetrær og sopp vokser, bålet i hytta blusser |
+| Dyp nynning (f0 < 290 Hz) | turkist lys og glitrende korn sprer seg under snøen, sølvgrå lystrær og små glødesopp vokser, bålet i hytta blusser |
 | Lys tone (f0 > 430 Hz) | nordlyset våkner, farge følger tonehøyden; lang høy tone → «Nordlyskrona» (corona) |
 | Klapp | ekkoring ruller over dalen, revene flykter, uglen svarer etter hvert |
 | Blåsing/sss | vind i trærne, snøkast |
@@ -42,6 +42,11 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - Adaptiv pixel ratio: senkes med .25 hvis snitt-frametid > 1/52 s, økes etter 8 s god ytelse. `?pr=1` låser.
 - Trekantbudsjett: ca. 470k ved start og 950k i VR etter full vekst (to øyne). Hold det der eller lavere.
 - MediaPipe: `detectForVideo` er synkron på hovedtråden. Kjør maks ~10 Hz og senk frekvensen hvis den er treg (`max(90, ms*7)` ms). WASM er 15 MB, så ikke vendor den.
+
+## Estetikk (Tor: «livet gjør dalen styggere»)
+- Livet skal pynte på vinteren, ikke erstatte den. Snøen forblir hvit. Ingen grønn mose: den ble enten myr eller kamuflasjeflekker.
+- Lys under snøen skal være mykt og lavfrekvent, med glitrende korn nær kameraet. Unngå skarpe isolinjer fra støy, for de ser ut som krusedull.
+- Trærne skal være dempet sølvgrå (lyse bjørkebånd så ut som bambus). Små lyskuler og små sopp (skala .1–.26), ingen kjemper.
 
 ## Testing (sky-container, ingen GPU/wifi)
 - Enhetstester: `node vr/test/ear.test.js` og `node vr/test/hands.test.js` (begge skal skrive «alle OK»).
