@@ -32,7 +32,7 @@ function Hb(x,z){
   let h=fbm(x*.011+3.1,z*.011-1.7,4)*7+fbm(x*.045+7,z*.045,2)*.9;
   h*=.3+.7*sstep(8,50,r);
   const m=sstep(120,340,r);
-  if(m>0){const rid=1-Math.abs(sn(x*.0036+9,z*.0036-4));h+=m*(18+105*rid*rid*(.6+.4*fbm(x*.009,z*.009,3)));}
+  if(m>0){const q=sn(x*.0036+9,z*.0036-4),rid=1-Math.sqrt(q*q+.014); /* myk rygg: ikke knivskarpe kammer */h+=m*(18+105*rid*rid*(.6+.4*fbm(x*.009,z*.009,3)));}
   return h;
 }
 const LAKEY=Hb(LAKE.x,LAKE.z)-1.2,CABY=Hb(CAB.x,CAB.z);
@@ -189,10 +189,15 @@ moonL.shadow.bias=-.0006;moonL.shadow.normalBias=.03;scene.add(moonL,moonL.targe
 
 /* ---------- terreng ---------- */
 function terrainGeo(){
-  const NA=300,NR=200,RM=950,pos=new Float32Array((NR+1)*NA*3),idx=[];
+  const NA=330,NR=210,RM=950,pos=new Float32Array((NR+1)*NA*3),idx=[];
   for(let i=0;i<=NR;i++){const r=RM*Math.pow(i/NR,1.6);for(let j=0;j<NA;j++){const a=j/NA*TAU,x=Math.cos(a)*r,z=Math.sin(a)*r,k=(i*NA+j)*3;pos[k]=x;pos[k+1]=H(x,z);pos[k+2]=z;}}
   for(let i=0;i<NR;i++)for(let j=0;j<NA;j++){const a=i*NA+j,b=i*NA+(j+1)%NA,c=a+NA,d=b+NA;idx.push(a,b,c,b,d,c);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setIndex(idx);g.computeVertexNormals();
+  /* glatte normaler langt unna: høydefunksjonen derivert over et bredere steg, så fjellsidene ikke blir fasetter */
+  const nr=g.attributes.normal;
+  for(let i=0;i<nr.count;i++){const x=pos[i*3],z=pos[i*3+2],r=Math.hypot(x,z);if(r<45)continue;
+    const e=Math.max(1.5,r*.016),hx=(H(x+e,z)-H(x-e,z))/(2*e),hz=(H(x,z+e)-H(x,z-e))/(2*e),l=Math.hypot(hx,1,hz),w=sstep(45,80,r);
+    const ox=nr.getX(i),oy=nr.getY(i),oz=nr.getZ(i);let nx=ox+(-hx/l-ox)*w,ny=oy+(1/l-oy)*w,nz=oz+(-hz/l-oz)*w;const L=Math.hypot(nx,ny,nz);nr.setXYZ(i,nx/L,ny/L,nz/L);}
   return g;
 }
 const tMat=new T.MeshStandardMaterial({color:C(0xb9c6e2),roughness:.9,metalness:0});
@@ -265,25 +270,28 @@ const ice=new T.Mesh(new T.CircleGeometry(LAKE.r+5,64).rotateX(-Math.PI/2),iceMa
 
 /* ---------- granskog ---------- */
 function spruceGeo(sd,detail){
-  seed=sd;const pos=[],col=[],idx=[],H0=rr(7,9.5),cs=[];
+  seed=sd;const pos=[],col=[],idx=[],H0=rr(7,9.5),cs=[],soft=[];
   const push=(x,y,z,c)=>{pos.push(x,y,z);col.push(c[0],c[1],c[2]);return pos.length/3-1;};
   const bark=[.12,.08,.06],dk=[.03,.075,.06],gr=[.05,.13,.09],sn=[.86,.9,1.0];
   const tr=detail?7:5;
   for(let k=0;k<=1;k++)for(let i=0;i<tr;i++){const a=i/tr*TAU,r=k?.06:.2;push(Math.cos(a)*r,k?H0*.9:0,Math.sin(a)*r,bark);}
   for(let i=0;i<tr;i++){const a=i,b=(i+1)%tr;idx.push(a,tr+a,b,b,tr+a,tr+b);}
-  const W=detail?9:6,S=detail?11:7;
+  const W=detail?9:6,S=detail?14:8;
   for(let w=0;w<W;w++){
     const f=w/W,y=1.0+(H0-1.6)*Math.pow(f,.92),Rw=(2.5*Math.pow(1-f,.95)+.28)*rr(.85,1.1),droop=Rw*.42,rot=rr(0,TAU);
     const c=push(0,y+.32*Rw*.5+.2,0,sn),cb=push(0,y-.25,0,dk),ring=[];
     for(let i=0;i<S*2;i++){
-      const a=rot+i/(S*2)*TAU,tip=i%2===0,r=tip?Rw*rr(.8,1.12):Rw*rr(.42,.58),yy=tip?y-droop*rr(.8,1.2):y-droop*.25;
+      const a=rot+i/(S*2)*TAU,tip=i%2===0,r=tip?Rw*rr(.86,1.08):Rw*rr(.6,.74),yy=tip?y-droop*rr(.85,1.15):y-droop*.45;
       const snow=tip?(R()<.75?sn:gr):(R()<.5?sn:gr);
       ring.push([Math.cos(a)*r,yy,Math.sin(a)*r,snow]);
     }
     const top=ring.map(p=>push(p[0],p[1]+.02,p[2],p[3])),bot=ring.map(p=>push(p[0],p[1]-.03,p[2],dk));
+    soft.push([c,1,0],[cb,-1,0]);top.forEach(i=>soft.push([i,1,.75]));bot.forEach(i=>soft.push([i,-1,.5]));
     for(let i=0;i<ring.length;i++){const j=(i+1)%ring.length;idx.push(c,top[j],top[i]);idx.push(cb,bot[i],bot[j]);}
   }
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.setIndex(idx);g.computeVertexNormals();
+  /* myke normaler på greinene: pekende ut og opp, så hver etasje skygges rundt i stedet for som en stjerne med flate fasetter */
+  const nr=g.attributes.normal;soft.forEach(([i,up,out])=>{const x=pos[i*3],z=pos[i*3+2],l=Math.hypot(x,z)||1;const nx=x/l*out,ny=up,nz=z/l*out,L=Math.hypot(nx,ny,nz);nr.setXYZ(i,nx/L,ny/L,nz/L);});
   return g;
 }
 const spMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.9});
@@ -321,7 +329,11 @@ const circles=[],trees=[];
 }
 
 /* ---------- steiner og kvister ---------- */
-function rockGeo(sd){seed=sd;const g=new T.IcosahedronGeometry(1,2),p=g.attributes.position,col=[];const o=[rr(0,9),rr(0,9)];
+function mergeV(g0){const p=g0.attributes.position,map=new Map(),pos=[],idx=[];
+  for(let i=0;i<p.count;i++){const k=Math.round(p.getX(i)*1e4)+','+Math.round(p.getY(i)*1e4)+','+Math.round(p.getZ(i)*1e4);let j=map.get(k);
+    if(j===undefined){j=pos.length/3;map.set(k,j);pos.push(p.getX(i),p.getY(i),p.getZ(i));}idx.push(j);}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setIndex(idx);return g;}
+function rockGeo(sd){seed=sd;const g=mergeV(new T.IcosahedronGeometry(1,2)),p=g.attributes.position,col=[];const o=[rr(0,9),rr(0,9)];
   for(let i=0;i<p.count;i++){const v=V3(p.getX(i),p.getY(i),p.getZ(i)),n=1+.28*sn(v.x*1.3+o[0],v.z*1.3+v.y+o[1])+.1*sn(v.x*3.1,v.y*3.1+o[0]);v.multiplyScalar(n);v.y=v.y>0?v.y*.7:v.y*.3;p.setXYZ(i,v.x,v.y,v.z);}
   g.computeVertexNormals();const nm=g.attributes.normal;
   for(let i=0;i<p.count;i++){const sn2=sstep(.45,.75,nm.getY(i)+.12*sn(p.getX(i)*3,p.getZ(i)*3));const r=[.16,.17,.2],w=[.85,.9,1];col.push(r[0]+(w[0]-r[0])*sn2,r[1]+(w[1]-r[1])*sn2,r[2]+(w[2]-r[2])*sn2);}
