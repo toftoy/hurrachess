@@ -587,7 +587,9 @@ function echoClap(){
   });
 }
 function owlCall(){
-  if(!AU.ctx)return;ear&&ear.mute(2.4);const c=AU.ctx,pan=panTo(owl.position.x,owl.position.z);
+  if(!AU.ctx)return;const pan=panTo(owl.position.x,owl.position.z);
+  if(SND.owl){ear&&ear.mute(4.6);playS('owl',(Math.random()<.5?0:4.6),4.3,.55,pan,rnd(.97,1.03),.75);owlLast=U.uTime.value;return;}
+  ear&&ear.mute(2.4);const c=AU.ctx;
   [[.55,410,370],[1.1,395,350]].forEach(([w,f0,f1])=>{const t=c.currentTime+w,o=c.createOscillator(),g=c.createGain(),lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=900;
     o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+.45);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.16,t+.09);g.gain.exponentialRampToValueAtTime(.0001,t+.55);
     o.connect(lp);lp.connect(g);g.connect(out(pan,.7));o.start(t);o.stop(t+.6);});
@@ -603,18 +605,47 @@ function skySing(notes){
     setTimeout(()=>{aurSurge(.9);},t*1000);t+=d;});
   return total;
 }
+/* Freesound CC0-opptak (se assets/snd/CREDITS.txt). Lastes når AudioContext finnes. */
+const SND={};const SNDLOOP={wind:1,gust:1,fire:1};
+function loopify(b){const c=AU.ctx,sr=b.sampleRate,src=b.getChannelData(0),cut=Math.floor(.06*sr),X=Math.floor(1.5*sr),n=src.length-2*cut,L=n-X;
+  const o=c.createBuffer(1,L,sr),d=o.getChannelData(0);for(let i=0;i<L;i++)d[i]=src[cut+i];
+  for(let i=0;i<X;i++){const a=i/X;d[i]=src[cut+i]*Math.sqrt(a)+src[cut+L+i]*Math.sqrt(1-a);}return o;}
+function loadSnd(){if(!AU.ctx||SND._req)return;SND._req=1;
+  Object.keys({wind:1,gust:1,fire:1,owl:1,howl:1,ice:1,steps:1,foxbark:1}).forEach(n=>fetch('assets/snd/'+n+'.mp3').then(r=>r.arrayBuffer())
+    .then(ab=>new Promise((res,rej)=>AU.ctx.decodeAudioData(ab,res,rej))).then(b=>{SND[n]=SNDLOOP[n]?loopify(b):b;}).catch(e=>console.warn('lyd',n,e)));}
+function playS(n,off,dur,gain,pan,rate=1,wet=.5,lp=0){const b=SND[n];if(!b||!AU.ctx)return false;const c=AU.ctx,s=c.createBufferSource(),g=c.createGain();
+  s.buffer=b;s.playbackRate.value=rate;g.gain.value=gain;let o=s;if(lp){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=lp;s.connect(f);o=f;}
+  o.connect(g);g.connect(out(pan,wet));s.start(c.currentTime,off,dur);return true;}
+function loopS(n,dest,lp){const c=AU.ctx,s=c.createBufferSource(),g=c.createGain();s.buffer=SND[n];s.loop=true;g.gain.value=0;let o=s;
+  if(lp){const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=lp;s.connect(f);o=f;}o.connect(g);g.connect(dest);s.start(c.currentTime,Math.random()*5);return g;}
+let stepAcc=0,stepI=0,iceT=12;const lastP={x:0,z:0,ok:false};
+function snowStep(dt){
+  const dx=rig.position.x-lastP.x,dz=rig.position.z-lastP.z,d=Math.hypot(dx,dz);lastP.x=rig.position.x;lastP.z=rig.position.z;
+  if(!lastP.ok||d>3){lastP.ok=true;return;}if(indoor>.5){stepAcc=0;return;}
+  stepAcc+=d;if(stepAcc>.8&&SND.steps){stepAcc=0;stepI=(stepI+1+Math.floor(Math.random()*3))%12;ear&&ear.mute(.2);
+    playS('steps',stepI*.45,.44,.12,(stepI%2?.12:-.12),rnd(.92,1.06),0,3200);}
+}
+function iceTick(dt){iceT-=dt;if(iceT>0)return;iceT=rnd(14,38);const d=Math.hypot(rig.position.x-LAKE.x,rig.position.z-LAKE.z);if(d>160||indoor>.5||!SND.ice)return;
+  const k=Math.floor(Math.random()*4),x=LAKE.x+rnd(-LAKE.r,LAKE.r),z=LAKE.z+rnd(-LAKE.r,LAKE.r);ear&&ear.mute(2.6);
+  playS('ice',k*2.5,2.45,.42*(1-.75*d/160),panTo(x,z),rnd(.85,1.05),.85);}
 function layer(){
+  loadSnd();
   const c=AU.ctx,o=c.createGain();o.gain.value=0;o.connect(AU.master);
   const wf=c.createBiquadFilter();wf.type='lowpass';wf.frequency.value=420;const wg=c.createGain();wg.gain.value=.35;
   const s=c.createBufferSource();s.buffer=AU.brown;s.loop=true;s.start();s.connect(wf);wf.connect(wg);wg.connect(o);
   const hf=c.createBiquadFilter();hf.type='bandpass';hf.frequency.value=2600;hf.Q.value=.6;const hg=c.createGain();hg.gain.value=0;
   const s2=c.createBufferSource();s2.buffer=AU.white;s2.loop=true;s2.start();s2.connect(hf);hf.connect(hg);hg.connect(o);
-  let crack=0;
+  let crack=0,gW=null,gG=null,gF=null;
   return{out:o,tick(t,dt){
+    if(!gW&&SND.wind)gW=loopS('wind',o);if(!gG&&SND.gust)gG=loopS('gust',o,1800);if(!gF&&SND.fire)gF=loopS('fire',o,2200);
     const w=U.uWind.value,ind=indoor;
     wf.frequency.value=(380+900*w)*(1-.6*ind);wg.gain.value=(.28+.5*w+.06*Math.sin(t*.13))*(1-.6*ind);hg.gain.value=.08*w*(1-ind);
     const dc=Math.hypot(rig.position.x-CAB.x,rig.position.z-CAB.z);crack-=dt;
-    if(dc<14&&crack<0){crack=rnd(.15,.6);ear&&ear.mute(.06);noiseTick(o,.02+Math.random()*.03,'bandpass',rnd(700,1400),(.02+.05*ind)*(1-dc/14)*(1+fireBoost),1.2);}
+    if(gW){gW.gain.value=(.42+.35*w+.05*Math.sin(t*.09))*(1-.7*ind);wg.gain.value*=.45;hg.gain.value*=.35;}
+    if(gG)gG.gain.value=.4*Math.pow(w,1.6)*(1-.8*ind);
+    if(gF)gF.gain.value=(.05*clamp(1-dc/14,0,1)+.32*ind)*(1+fireBoost*.7);
+    snowStep(dt);iceTick(dt);
+    if(!gF&&dc<14&&crack<0){crack=rnd(.15,.6);ear&&ear.mute(.06);noiseTick(o,.02+Math.random()*.03,'bandpass',rnd(700,1400),(.02+.05*ind)*(1-dc/14)*(1+fireBoost),1.2);}
   }};
 }
 
@@ -848,7 +879,9 @@ function animalsClap(){
   if(husky&&husky.state!=='rest'){husky.state='startle';husky.timer=.8;}
 }
 function howl(x,z){
-  if(!AU.ctx)return;ear&&ear.mute(3.2);const c=AU.ctx,t=c.currentTime,o=c.createOscillator(),o2=c.createOscillator(),f=c.createBiquadFilter(),g=c.createGain(),v=c.createOscillator(),vg=c.createGain();
+  if(!AU.ctx)return;
+  if(SND.howl){ear&&ear.mute(6.9);playS('howl',(Math.random()<.5?0:7),6.8,.3,panTo(x,z),rnd(1.12,1.25),.6);return;}
+  ear&&ear.mute(3.2);const c=AU.ctx,t=c.currentTime,o=c.createOscillator(),o2=c.createOscillator(),f=c.createBiquadFilter(),g=c.createGain(),v=c.createOscillator(),vg=c.createGain();
   o.type='sawtooth';o2.type='sine';f.type='bandpass';f.Q.value=2.2;
   const f0=rnd(380,440);[o,o2].forEach(q=>{q.frequency.setValueAtTime(f0*.8,t);q.frequency.linearRampToValueAtTime(f0*1.35,t+.7);q.frequency.linearRampToValueAtTime(f0*1.25,t+2);q.frequency.linearRampToValueAtTime(f0*.9,t+2.7);});
   f.frequency.setValueAtTime(900,t);f.frequency.linearRampToValueAtTime(1500,t+.8);f.frequency.linearRampToValueAtTime(800,t+2.7);
@@ -884,7 +917,7 @@ function updAnimals(t,dt,voice){
     else if(h.state==='startle'){h.timer-=dt;anim='Idle';if(h.timer<=0)h.state='follow';}
     else if(h.state==='follow'){
       if(h.singT>1.2&&dP<25){anim=h.acts.Idle_2_HeadLow?'Idle':'Idle';turnTo(h,px,pz,dt,2);
-        if(h.howlCool<=0){h.howlCool=6;howl(h.x,h.z);discover('husky');}}
+        if(h.howlCool<=0){h.howlCool=SND.howl?10:6;howl(h.x,h.z);discover('husky');}}
       else if(dP>3.2){spd=dP>12?6:2.2;anim=dP>12?'Gallop':'Walk';turnTo(h,px,pz,dt,4);}
       else{turnTo(h,px,pz,dt,1.5);anim='Idle_2';}
     }
@@ -906,6 +939,8 @@ function handleEvents(evs,t){
       lastClap=t;pulse(rig.position.x,rig.position.z,new T.Color(.55,.85,1),1.1+(e.strength||0)*.4);echoClap();discover('echo');
       mU.uMG.value=3;aurSurge(.5);
       for(let i=0;i<WN;i++){const dx=wisp.pos[i*3]-rig.position.x,dz=wisp.pos[i*3+2]-rig.position.z,d=Math.hypot(dx,dz)||1;if(d<25){wv[i*3]+=dx/d*7;wv[i*3+1]+=3;wv[i*3+2]+=dz/d*7;}}
+      {let nf=null,nd=60;foxes.forEach(f=>{const d=Math.hypot(f.x-rig.position.x,f.z-rig.position.z);if(d<nd){nd=d;nf=f;}});
+       if(nf&&SND.foxbark)setTimeout(()=>{ear&&ear.mute(1.6);playS('foxbark',0,1.25,.3*(1-nd/70),panTo(nf.x,nf.z),rnd(.95,1.1),.6);},700);}
       foxes.forEach(f=>{if(Math.hypot(f.x-rig.position.x,f.z-rig.position.z)<45){f.state='flee';f.timer=7;const dx=f.x-rig.position.x,dz=f.z-rig.position.z,d=Math.hypot(dx,dz)||1;f.tx=f.x+dx/d*30;f.tz=f.z+dz/d*30;}});
     }else if(e.type==='click'){
       addRipple(e.strength);aur.e=Math.max(aur.e,.45);clickN=t-clickLast<1.5?clickN+1:1;clickLast=t;if(clickN>=5)discover('clicks');
@@ -924,7 +959,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
   onTap(){if(!mic&&!micAsk&&!w.fake){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,
-  debug:{fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
+  debug:{SND,sfx:{owl:()=>owlCall(),howl:()=>howl(CAB.x,CAB.z),ice:()=>{iceT=0;iceTick(0);},bark:()=>playS('foxbark',0,1.25,.3,0,1,.6)},fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
   update(t,dt){
     tNow=t;U.uTime.value=t;sky.position.copy(rig.position);
     // ---- lytt ----

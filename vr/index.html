@@ -84,7 +84,7 @@ button.on,button:active{background:rgba(110,231,255,.28);border-color:var(--acc)
   <button class="big main" id="bStart">▶ Start</button>
   <button class="big" id="bStartVR">🥽 Start i VR-briller</button>
   <small>Tillat bevegelse og mikrofon når iPhone spør. Slå av stillemodus (bryteren på siden) og skru opp volumet.</small>
-  <small style="font-size:10.5px;opacity:.45">Rev: PixelMannen (CC0), animasjon tomkranis (CC-BY 4.0), Khronos glTF Sample Models.</small>
+  <small style="font-size:10.5px;opacity:.45">Rev: PixelMannen (CC0), animasjon tomkranis (CC-BY 4.0), Khronos glTF Sample Models. Dyr: Quaternius (CC0). Teksturer: Poly Haven (CC0). Lyder: Freesound (CC0), se assets/snd/CREDITS.txt.</small>
 </div></div>
 
 <script src="lib/three.min.js"></script>
@@ -1282,7 +1282,7 @@ function tick(dt){
   if(W.shadows&&(shadowTick++%2===0))renderer.shadowMap.needsUpdate=true;
   renderWorld();
 }
-window.__vr={hands,go,enter,worlds,setVR,frame,rig,head,collect,toast,discover,renderer,
+window.__vr={AU,hands,go,enter,worlds,setVR,frame,rig,head,collect,toast,discover,renderer,
   pause:v=>{paused=v;},step:(n=1,dt=1/30)=>{for(let i=0;i<n;i++)tick(dt);},
   sim:(sec,dt=1/30)=>{for(let t=0;t<sec;t+=dt){tt+=dt;W.update(tt,dt);move(dt);rig.updateMatrixWorld(true);}},
   walk:v=>{walkMode=v;},getPR:()=>PR,setYaw:v=>{yaw=v;},setPitch:v=>{pitch=v;},getW:()=>W,toggleWalk,startApp,quiet:()=>{lastTouch=performance.now()+1e9;}};

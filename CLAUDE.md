@@ -22,6 +22,8 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - `vr/assets/stag.glb`, `deer.glb`, `husky.glb` – Quaternius «Ultimate Animated Animals» (CC0). Hentet fra npm-pakken `@netforge/asset-library-files` (optimaliserte CC0-kopier, NOTICE krediterer Quaternius) fordi Google Drive ga «Quota exceeded». Pakket ut med gltf-transform: meshopt og kvantisering fjernet, duplikatanimasjoner (`AnimalArmature|…`) og ubrukte klipp slettet. Klipp: Idle, Idle_2, Idle_Headlow/Idle_2_HeadLow, Eating, Walk, Gallop.
 - `vr/assets/tex/` – Poly Haven (CC0): `snow_02` (snow_nor 1k, snow_diff 512), `wood_planks` (planks_*), `weathered_planks` (floor_*). Skalert ned og komprimert med PIL (q80). Snøen brukes i terreng-shaderen via world-xz (`uSnowN`, `uSnowD`), plankene i `cabinKit()`.
 
+- `vr/assets/snd/` – Freesound CC0-opptak (kreditering i `CREDITS.txt`): `wind`, `gust`, `fire` (looper, crossfades i JS med `loopify()`), `owl` (2 kattugle-rop à 4,6 s), `howl` (2 ulvehyl à 7 s, spilles med rate 1,12–1,25 så de låter som husky), `ice` (4 isdrønn à 2,5 s), `steps` (12 snøskritt à 0,45 s), `foxbark`. Hentet uten API-nøkkel: søkesiden `freesound.org/search/?q=…&f=license:"Creative Commons 0"` lister `data-mp3`, og `-lq` byttes med `-hq`. Lisensen sjekkes på lydens side (`publicdomain/zero/1.0`). Skript ligger ikke i repoet: ffmpeg + numpy (highpass, afftdn, kutt, mono, 56–64 kbps).
+
 ## Nordlysekko: hva lyd gjør
 | Lyd | Respons |
 |---|---|
@@ -37,6 +39,7 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 | Vokal «ooo» / «iii» (spektral lyshet) | «ooo» gir rød topp på nordlyset, «iii» gir gulgrønn underkant |
 | Plystring (ren tone > 800 Hz) | nordlyset blir rosa/lilla |
 | Smatting/tungeklikk (raske serier) | fargede gnister ruller sidelengs gjennom gardinene (6 ringbuffer-krusninger) |
+| (Omgivelser) | ekte vind (sterkere ved blåsing, ulende vindkast), knitrende bål i hytta, snøskritt når du går (hver 0,8 m), isdrønn fra vannet hvert 14.–38. sekund, kattugle svarer på kort dyp tone, rev bjeffer når du klapper |
 | Syng mens du ser mot isen | et gyllent hologram av ildreven (fox.glb ×34) bygges opp av skannelinjer på isen og snur seg mot deg |
 
 ## Lærdommer (three r128 / Safari)
@@ -59,6 +62,7 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - Kommentarer i én-linjes kode: bruk `/* */`, aldri `//` midt på en linje.
 - Klapp kontra klikk (ear.js): en transient venter .42 s. Kommer en ny innen .5 s, er det en serie og alle blir `click`. Ellers blir den `clap`. Ekkoet kommer derfor ca. .4 s etter klappet. Kort energi = maks av 256-prøvers vinduer over de siste 1024, og `lastTick` settes til onset-tid, ellers telles raske klikk for lite.
 - Falsk mikrofon i headless Chromium (`mic.js`) gir nivå 0 i dette oppsettet (også på eldre versjoner). Stol på `ear.test.js` og `W.fake`.
+- Samples og øret: alt appen spiller som kan ligne klapp eller tone, må ha `ear.mute()`. Bålet lavpasses til 2,2 kHz, så knitringen ikke blir klikk (transient krever `hiRatio>.3`). Skrittene muter 0,2 s. Mp3 har encoder-padding: `loopify()` kutter 60 ms i hver ende og crossfader 1,5 s, så loopene blir sømløse. Syntese brukes fortsatt som reserve til lydene er lastet.
 - MediaPipe: `detectForVideo` er synkron på hovedtråden. Kjør maks ~10 Hz og senk frekvensen hvis den er treg (`max(90, ms*7)` ms). WASM er 15 MB, så ikke vendor den.
 
 ## Estetikk (Tor: «livet gjør dalen styggere»)
@@ -75,4 +79,4 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - SwiftShader-fps sier ingenting om iPhone. Mål på ekte telefon: det finnes en fps-/PR-visning i HUD-en og ms-visning på håndknappen.
 
 ## Nettverk i sky-containeren
-cdn.jsdelivr.net er blokkert (MediaPipe testes med `?mp=` mot en lokal kopi fra npm). Poly Haven (polyhaven.com, dl.polyhaven.org), Kenney (avviser automatiske nedlastinger med 403), Quaternius, Freesound, drive.google.com og drive.usercontent.google.com er åpnet fra 18.12.2026. Freesound krever innlogging eller API-nøkkel for nedlasting. npm, raw.githubusercontent.com og storage.googleapis.com virker. GitHub Pages-API og github.io er ikke tilgjengelige, så publisering kan ikke verifiseres herfra.
+cdn.jsdelivr.net er blokkert (MediaPipe testes med `?mp=` mot en lokal kopi fra npm). Poly Haven (polyhaven.com, dl.polyhaven.org), Kenney (avviser automatiske nedlastinger med 403), Quaternius, Freesound, drive.google.com og drive.usercontent.google.com er åpnet fra 18.12.2026. Freesound: original-nedlasting krever innlogging eller API-nøkkel (Tor ønsket ikke å legge inn nøkkel), men forhåndsvisningene på cdn.freesound.org er åpne (host lagt til). npm, raw.githubusercontent.com og storage.googleapis.com virker. GitHub Pages-API og github.io er ikke tilgjengelige, så publisering kan ikke verifiseres herfra.
