@@ -422,7 +422,7 @@ function buildWinter(){
   const moonPos=new T.Vector3(420,330,-560);
   const moon=new T.Mesh(new T.SphereGeometry(28,24,16),new T.MeshBasicMaterial({color:0xf4f1de,fog:false,toneMapped:false}));moon.position.copy(moonPos);scene.add(moon);
   const mg=glowSprite('230,235,255',360,.55);mg.position.copy(moonPos);scene.add(mg);
-  const hemi=HL(0x6a88c8,0x1c2848,1.0),moonL=DL(0xaec4ff,1.1);moonL.position.copy(moonPos);scene.add(hemi,moonL);
+  const hemi=HL(0x6a88c8,0x1c2848,.5),moonL=DL(0xaec4ff,.8);moonL.position.copy(moonPos);scene.add(hemi,moonL);
 
   const FIRE=new T.Vector3(0,0,-4.5),LAKE=new T.Vector3(-55,0,-10);
   const Hs=(x,z)=>{
