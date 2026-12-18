@@ -222,7 +222,7 @@ function auInit(){
   try{AU.ctx=new AC();}catch(e){return;}
   const c=AU.ctx;
   try{const sb=c.createBufferSource();sb.buffer=c.createBuffer(1,1,22050);sb.connect(c.destination);sb.start(0);}catch(e){} // gammel iOS-opplåsing
-  c.onstatechange=()=>{if(c.state!=='running'&&c.state!=='closed')c.resume().catch(()=>{});};AU.master=c.createGain();AU.master.gain.value=AU.on?.9:0;AU.master.connect(c.destination);
+  c.onstatechange=()=>{if(!document.hidden&&!AU.away&&c.state!=='running'&&c.state!=='closed')c.resume().catch(()=>{});};AU.master=c.createGain();AU.master.gain.value=AU.on?.9:0;AU.master.connect(c.destination);
   const n=c.sampleRate*3;AU.white=c.createBuffer(1,n,c.sampleRate);const w=AU.white.getChannelData(0);for(let i=0;i<n;i++)w[i]=Math.random()*2-1;
   AU.brown=c.createBuffer(1,n,c.sampleRate);const b=AU.brown.getChannelData(0);let l=0;for(let i=0;i<n;i++){l=(l+.02*w[i])/1.02;b[i]=l*3.5;}
   if(W)auEnter();
@@ -1131,6 +1131,11 @@ function setGoLabels(){btnGo.set(walkMode?'■ Stopp':'▶ Gå');$('bGo').textCo
 let drag=null,uiTimer=0;
 // Safari setter lyden på pause (f.eks. når mikrofonen spør om lov): hvert trykk prøver å starte den igjen
 ['touchend','pointerup','click'].forEach(ev=>document.addEventListener(ev,()=>{if(AU.ctx&&AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});},true));
+// Bytter du app eller fane: stopp lyd, mikrofon og kamera. Kom tilbake: start igjen.
+function goAway(){if(AU.away)return;AU.away=true;if(AU.ctx&&AU.ctx.state==='running')AU.ctx.suspend().catch(()=>{});if(W&&W.onLeave)W.onLeave();if(hands&&hands.state.on){hands.stop();$('bHand').textContent='✋ Hånd (beta)';}}
+function comeBack(){if(!AU.away||document.hidden)return;AU.away=false;if(AU.ctx)AU.ctx.resume().catch(()=>{});if($('intro').style.display==='none'&&W&&W.onStart)W.onStart();}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)goAway();else comeBack();});
+addEventListener('pagehide',goAway);addEventListener('pageshow',comeBack);
 canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,moved:0};try{canvas.setPointerCapture(e.pointerId);}catch(_){}lastTouch=performance.now();});
 canvas.addEventListener('pointermove',e=>{
   if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;drag.moved+=Math.abs(dx)+Math.abs(dy);
