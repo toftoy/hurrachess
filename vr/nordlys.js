@@ -1010,8 +1010,8 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
       c.u.uSurge.value=((aur.surge+i*.13)%1.6)-.2;c.u.uSurgeA.value=aur.surgeA;});
     corU.uCor.value=aur.cor*.9;corU.uC1.value.copy(c1);corU.uC3.value.copy(c3);
     U.uAur.value.copy(c1);U.uE.value=aur.e;
-    hemi.color.setRGB(.34,.42,.66).lerp(tmpC.copy(c1).multiplyScalar(.9),clamp(aur.e*.22,0,.45));hemi.intensity=(.4+aur.e*.1)*(1-.85*indoor);
-    moonL.intensity=.95*(1-.95*indoor);
+    hemi.color.setRGB(.34,.42,.66).lerp(tmpC.copy(c1).multiplyScalar(.9),clamp(aur.e*.22,0,.45));hemi.intensity=(.4+aur.e*.1)*(1-.4*indoor);
+    moonL.intensity=.95*(1-.6*indoor);
 
     // ---- vekst ----
     if(S.low>.18){

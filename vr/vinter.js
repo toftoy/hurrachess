@@ -94,7 +94,7 @@ const amats=[];
 const kit=cabinKit(),{WD,DP,HT}=kit;
 const wallCols=[0x8a2b22,0xb7752f,0xd9d2c0,0x2f5d8a,0x7a2f2f,0xa8452a,0x5c7a4a,0xc9b27a];
 const cabins=[],rooms=[],circles=[];
-cabinAt.forEach(([x,z],i)=>{const cb=kit.cabin(scene,i,x,Hs(x,z),z,Math.atan2(-(x-PLAZA.x),-(z-PLAZA.z)),wallCols[i%wallCols.length]);cabins.push(cb);rooms.push(cb.room);
+cabinAt.forEach(([x,z],i)=>{const cb=kit.cabin(scene,i,x,Hs(x,z),z,Math.atan2(-(x-PLAZA.x),-(z-PLAZA.z)),wallCols[i%wallCols.length]);cb.glows=cb.g.children.filter(o=>o.isSprite&&o.scale.x>3);cabins.push(cb);rooms.push(cb.room);
   /* hyttene kaster ikke skygge: ~25 vegg-biter hver ville doblet tegnekallene i skyggepasset */});
 const toWorld=(c,lx,ly,lz)=>{const s=Math.sin(c.yaw),co=Math.cos(c.yaw);return V3(c.x+lx*co+lz*s,c.gy+ly,c.z-lx*s+lz*co);};
 /* lyspærer: én Points-sky for hele byen, egen farge og fase per pære, blinker rolig i shaderen */
@@ -292,6 +292,7 @@ return{scene,audio:'winter',start:[2,gy(2,7),7],orbs,shadows:true,post:{bloom:1}
     if(near){const s=Math.sin(near.yaw),co=Math.cos(near.yaw),dx=cx-near.x,dz=cz-near.z,lx=dx*co-dz*s,lz=dx*s+dz*co;
       inside=Math.abs(lx)<WD/2-.1&&Math.abs(lz)<DP/2-.1;cabinLight.position.copy(toWorld(near,0,HT-.7,0));}
     indoor+=((inside?1:0)-indoor)*Math.min(1,dt*4);AU.indoor=indoor;setSlow(1-.55*indoor);
-    hemi.intensity=.42*(1-.85*indoor);moonL.intensity=.9*(1-.95*indoor);cabinLight.intensity=2.2*indoor;
+    hemi.intensity=.42*(1-.4*indoor);moonL.intensity=.9*(1-.75*indoor);cabinLight.intensity=2.2*indoor;
+    cabins.forEach(c=>c.glows.forEach(o=>o.visible=!(inside&&c===near)));
   }};
 };

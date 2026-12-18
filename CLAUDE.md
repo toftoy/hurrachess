@@ -68,6 +68,7 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - Grantrærne i Nordlysekko: 14 grener per etasje med myke normaler (pekende ut og opp). Fjellene har myk rygg (`sqrt(q²+.014)`) og glatte normaler fra høydefunksjonen utenfor 45 m. Det ga +11 % trekanter (ca. 555k/frame). Oppdeling av instansierte trær i ruter for frustum-culling ga 130 ekstra tegnekall uten å spare trekanter, så det er reversert.
 - Mange små `Mesh`-er (gammel tare: 276 stk.) koster mer enn ett instansiert mesh med svai i shaderen.
 - `cabinKit()` slår sammen meshene som deler materiale (`mergeStatic`), ellers koster 8 hytter 200+ tegnekall. Saltaket er et ekstrudert prisme med snøprisme oppå og gavler i veggfargen.
+- Hyttevinduer: veggene med vindu bygges av fire biter rundt et hull (`wallHole`), kollisjonsboksen er fortsatt hel. Glasset er én ShaderMaterial med `gl_FrontFacing`: forsiden (utenfra) er varmt opplyst og nesten ugjennomsiktig, baksiden (innenfra) er nesten klar. Hvite karmer og sprosser. Inne dempes utelyset bare 40 % (hemi) og 60–75 % (måne), ellers er det svart ute når man ser ut. Glødesprites utenfor vinduene skjules når man er inne.
 - MediaPipe: `detectForVideo` er synkron på hovedtråden. Kjør maks ~10 Hz og senk frekvensen hvis den er treg (`max(90, ms*7)` ms). WASM er 15 MB, så ikke vendor den.
 
 ## Estetikk (Tor: «livet gjør dalen styggere»)

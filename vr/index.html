@@ -355,6 +355,31 @@ function cabinKit(){
     const m=new T.Mesh(new T.BoxGeometry(w,h,d),mats);m.position.set(x,y,z);g.add(m);
     if(box)room.boxes.push({cx:x,cz:z,hx:w/2,hz:d/2});
   }
+  /* vegg med et vindushull: deles i venstre, høyre, under og over. hc = hullets sentrum langs veggen, hy = høyde, hs = størrelse */
+  const WIN=.9;
+  function wallHole(g,w,h,d,x,y,z,ext,inIdx,room,hc,hy){
+    room.boxes.push({cx:x,cz:z,hx:w/2,hz:d/2});
+    const alongX=w>d,L=alongX?w:d,a0=-L/2,a1=hc-WIN/2,b0=hc+WIN/2,b1=L/2,y0=y-h/2,yb=hy-WIN/2,yt=hy+WIN/2,y1=y+h/2;
+    const piece=(u0,u1,v0,v1)=>{const lu=u1-u0,lv=v1-v0;if(lu<=.001||lv<=.001)return;const cu=(u0+u1)/2,cv=(v0+v1)/2;
+      alongX?wallPiece(g,lu,lv,d,x+cu,cv,z,ext,inIdx,room,false):wallPiece(g,w,lv,lu,x,cv,z+cu,ext,inIdx,room,false);};
+    piece(a0,a1,y0,y1);piece(b0,b1,y0,y1);piece(a1,b0,y0,yb);piece(a1,b0,yt,y1);
+  }
+  /* glass: varmt opplyst sett utenfra (forsiden), nesten klart innenfra (baksiden) */
+  const glassM=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,
+    vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:'varying vec2 vU;void main(){if(gl_FrontFacing){vec3 c=mix(vec3(.95,.55,.2),vec3(1.,.78,.4),vU.y);gl_FragColor=vec4(c*.9,.82);}else{float e=smoothstep(.0,.5,abs(vU.x-vU.y+.1));gl_FragColor=vec4(vec3(.75,.85,1.)*.25,.05+.05*e);}}'});
+  const frameM=std(0xece6d8,{roughness:.7});
+  function windowAt(g,wx,wy,wz,rotY){
+    const w=new T.Group();w.position.set(wx,wy,wz);w.rotation.y=rotY;g.add(w);
+    const gl=new T.Mesh(new T.PlaneGeometry(WIN,WIN),glassM);w.add(gl);
+    const bar=(bw,bh,bd,x,y,z,m)=>{const b=new T.Mesh(new T.BoxGeometry(bw,bh,bd),m);b.position.set(x,y,z);w.add(b);};
+    bar(.05,WIN,.06,0,0,0,frameM);bar(WIN,.05,.06,0,0,0,frameM); /* sprosser */
+    const F=.09;[[0,WIN/2+F/2-.02,WIN+F*2,F],[0,-WIN/2-F/2+.02,WIN+F*2,F]].forEach(([x,y,bw,bh])=>bar(bw,bh,.08,x,y,TK/2+.02,frameM));
+    [[-1],[1]].forEach(([sd])=>bar(F,WIN,.08,sd*(WIN/2+F/2-.02),0,TK/2+.02,frameM));
+    bar(WIN+.3,.07,.2,0,-WIN/2-.06,TK/2+.08,frameM); /* vinduskarm ute */
+    [[0,WIN/2,WIN,.04,TK],[0,-WIN/2,WIN,.04,TK]].forEach(([x,y,bw,bh,bd])=>bar(bw,bh,bd,x,y,0,woodIn)); /* lysninger inne */
+    [-1,1].forEach(sd=>bar(.04,WIN,TK,sd*WIN/2,0,0,woodIn));
+  }
   /* slå sammen meshene i en gruppe som deler materiale (hyttene hadde ~30 tegnekall hver) */
   function mergeStatic(root,skip){
     root.updateMatrixWorld(true);const inv=new T.Matrix4().copy(root.matrixWorld).invert(),by=new Map();
@@ -372,10 +397,10 @@ function cabinKit(){
     const ext=new T.MeshStandardMaterial({color:C(col),normalMap:extNor,normalScale:new T.Vector2(1.2,1.2),roughness:.85}),room={x,z,yaw:g.rotation.y,boxes:[]};
     const fw=(WD-DOOR)/2;
     wallPiece(g,WD,HT,TK,0,HT/2,-DP/2,ext,4,room,true);
-    wallPiece(g,TK,HT,DP,-WD/2,HT/2,0,ext,0,room,true);
-    wallPiece(g,TK,HT,DP,WD/2,HT/2,0,ext,1,room,true);
-    wallPiece(g,fw,HT,TK,-(DOOR/2+fw/2),HT/2,DP/2,ext,5,room,true);
-    wallPiece(g,fw,HT,TK,(DOOR/2+fw/2),HT/2,DP/2,ext,5,room,true);
+    wallHole(g,TK,HT,DP,-WD/2,HT/2,0,ext,0,room,.2,1.55);
+    wallHole(g,TK,HT,DP,WD/2,HT/2,0,ext,1,room,.2,1.55);
+    wallHole(g,fw,HT,TK,-(DOOR/2+fw/2),HT/2,DP/2,ext,5,room,0,1.55);
+    wallHole(g,fw,HT,TK,(DOOR/2+fw/2),HT/2,DP/2,ext,5,room,0,1.55);
     wallPiece(g,DOOR,HT-2.1,TK,0,2.1+(HT-2.1)/2,DP/2,ext,5,room,false);
     const fl=new T.Mesh(new T.BoxGeometry(WD,.12,DP),floorM);fl.position.y=.06;g.add(fl);
     const ceil=new T.Mesh(new T.BoxGeometry(WD,.16,DP),woodDark);ceil.position.y=HT+.08;g.add(ceil);
@@ -386,16 +411,11 @@ function cabinKit(){
     const snow=new T.Mesh(prism(RD*1.01,RH*1.01,WD*1.16),snowM);snow.position.y=HT+.09;snow.scale.set(1,1,1);g.add(snow);
     [-1,1].forEach(sd=>{const sh=new T.Shape();sh.moveTo(-DP/2,0);sh.lineTo(0,RH*(DP/2)/RD);sh.lineTo(DP/2,0);sh.lineTo(-DP/2,0);const gm=new T.Mesh(new T.ShapeGeometry(sh),ext);gm.rotation.y=sd*Math.PI/2;gm.position.set(sd*(WD/2+TK/2+.005),HT,0);g.add(gm);});
     const chim=new T.Mesh(new T.BoxGeometry(.7,1.8,.7),stone);chim.position.set(-WD/2+1,HT+1.4,-DP/2+.8);g.add(chim);
-    const wo=bas(0xeab056,{side:T.DoubleSide}),wi=new T.MeshBasicMaterial({map:nightWin(),side:T.DoubleSide});
     [[-(DOOR/2+fw/2),DP/2],[(DOOR/2+fw/2),DP/2]].forEach(([wx,wz])=>{
-      const a=new T.Mesh(new T.PlaneGeometry(.9,.9),wo);a.position.set(wx,1.55,wz+TK/2+.01);g.add(a);
-      const b=new T.Mesh(new T.PlaneGeometry(.9,.9),wi);b.position.set(wx,1.55,wz-TK/2-.01);b.rotation.y=Math.PI;g.add(b);
+      windowAt(g,wx,1.55,wz,0);
       const gl=glowSprite('255,190,90',4,.5);gl.position.set(wx,1.55,wz+.9);g.add(gl);
     });
-    [[-WD/2,-1],[WD/2,1]].forEach(([wx,s])=>{
-      const a=new T.Mesh(new T.PlaneGeometry(.9,.9),wo);a.position.set(wx+s*(TK/2+.01),1.55,.2);a.rotation.y=s*Math.PI/2;g.add(a);
-      const b=new T.Mesh(new T.PlaneGeometry(.9,.9),wi);b.position.set(wx-s*(TK/2+.01),1.55,.2);b.rotation.y=-s*Math.PI/2;g.add(b);
-    });
+    [[-WD/2,-1],[WD/2,1]].forEach(([wx,s])=>windowAt(g,wx,1.55,.2,s*Math.PI/2));
     const door=new T.Mesh(new T.BoxGeometry(.08,2.05,1.0),woodDark);door.position.set(-DOOR/2+.05,1.03,DP/2+.5);door.rotation.y=-.2;g.add(door);
     const lamp=glowSprite('255,200,120',1.4,.9);lamp.position.set(DOOR/2+.3,2.2,DP/2+.3);g.add(lamp);
     const inn=new T.Group();if(idx%2)inn.scale.x=-1;g.add(inn);
