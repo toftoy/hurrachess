@@ -19,6 +19,8 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - `vr/lib/` – three.js **r128** (`three.min.js`, `GLTFLoader.js`, `SkeletonUtils.js`) fra npm `three@0.128.0`. Ikke oppgrader uten å teste shader-injeksjonene.
 - `vr/assets/fox.glb` – Khronos glTF-Sample-Models «Fox». Modell: PixelMannen (CC0). Rigging/animasjon: tomkranis (CC-BY 4.0). glTF-konvertering: @AsoboStudio og @scurest. Kreditering kreves for CC-BY-delen.
 
+- `vr/assets/tex/` – Poly Haven (CC0): `snow_02` (snow_nor 1k, snow_diff 512), `wood_planks` (planks_*), `weathered_planks` (floor_*). Skalert ned og komprimert med PIL (q80). Snøen brukes i terreng-shaderen via world-xz (`uSnowN`, `uSnowD`), plankene i `cabinKit()`.
+
 ## Nordlysekko: hva lyd gjør
 | Lyd | Respons |
 |---|---|
@@ -45,6 +47,7 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - Trekantbudsjett: ca. 470k ved start og 950k i VR etter full vekst (to øyne). Hold det der eller lavere.
 - Hologram av skinnet modell: `MeshBasicMaterial` har ikke `objectNormal` i r128 (bare med envmap), og normalene etter skinning var ubrukelige. Regn normalen i fragment-shaderen med `cross(dFdx(v),dFdy(v))` (`material.extensions={derivatives:true}`). Bruk additiv blending med kun FrontSide og lav styrke, ellers blir det en mettet hvit klatt. Varm farge gir kontrast mot det turkise nordlyset.
 - `setColorAt` multipliserer med vertex-fargene. Hus med snøtak trenger egen geometri per husfarge, ellers blir snøen rød.
+- Teksturer: photo-teksturer kolliderer med low-poly-stilen på steiner og trær. Bruk dem der man kommer nær (hyttevegger, gulv) og som normalkart på snøen. Snøens farge-tekstur brukes bare svakt (35 %, kun nær), ellers synes gjentakelsen.
 - Kommentarer i én-linjes kode: bruk `/* */`, aldri `//` midt på en linje.
 - MediaPipe: `detectForVideo` er synkron på hovedtråden. Kjør maks ~10 Hz og senk frekvensen hvis den er treg (`max(90, ms*7)` ms). WASM er 15 MB, så ikke vendor den.
 

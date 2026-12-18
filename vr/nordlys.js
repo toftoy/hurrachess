@@ -89,7 +89,9 @@ function flushLife(dt){
 }
 
 /* ---------- felles uniforms ---------- */
-const U={uTime:{value:0},uNoise:{value:NT},uLife:{value:lifeTex},uLifeBox:{value:new T.Vector4(0,0,LBOX,0)},
+// Poly Haven (CC0) snow_02: normalkart gir snøen struktur, fargen brukes svakt
+const snowT=(u,col)=>{const t=new T.TextureLoader().load(u);if(col)t.encoding=T.sRGBEncoding;t.wrapS=t.wrapT=T.RepeatWrapping;t.anisotropy=4;return t;};
+const U={uSnowN:{value:snowT('assets/tex/snow_nor.jpg',0)},uSnowD:{value:snowT('assets/tex/snow_diff.jpg',1)},uTime:{value:0},uNoise:{value:NT},uLife:{value:lifeTex},uLifeBox:{value:new T.Vector4(0,0,LBOX,0)},
   uPulse:{value:[0,1,2,3].map(()=>new T.Vector4(0,0,-100,0))},uPulseC:{value:[0,1,2,3].map(()=>new T.Vector3())},
   uGlow:{value:new T.Color(.1,.9,.75)},uSpark:{value:1},uWind:{value:0},uAur:{value:new T.Color(.1,1,.5)},uE:{value:.3}};
 const pulses=[];
@@ -190,7 +192,7 @@ tMat.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,U);
   sh.vertexShader=sh.vertexShader.replace(...WPV).replace(...WPV2);
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-varying vec3 vWP;varying vec3 vWN;uniform float uTime,uSpark;uniform sampler2D uNoise,uLife;uniform vec4 uLifeBox;uniform vec4 uPulse[4];uniform vec3 uPulseC[4];uniform vec3 uGlow;
+varying vec3 vWP;varying vec3 vWN;uniform float uTime,uSpark;uniform sampler2D uNoise,uLife,uSnowN,uSnowD;uniform vec4 uLifeBox;uniform vec4 uPulse[4];uniform vec3 uPulseC[4];uniform vec3 uGlow;
 float gMoss=0.,gLife=0.,gDist=0.;vec4 gL;vec2 gGrad;
 float hsh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`).replace('#include <color_fragment>',`#include <color_fragment>
   vec2 wp=vWP.xz;gDist=distance(cameraPosition,vWP);
@@ -203,6 +205,7 @@ float hsh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`).
   float rock=smoothstep(.78,.6,vWN.y);
   vec3 mossC=mix(vec3(.025,.06,.045),vec3(.06,.13,.07),nB.r)*(.8+.4*nA.g);
   diffuseColor.rgb*=.82+.22*nA.g;
+  {float sd=dot(texture2D(uSnowD,wp*.33).rgb,vec3(.33));diffuseColor.rgb*=mix(1.,sd/.8,.35*(1.-smoothstep(8.,40.,gDist)));}
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.09,.1,.13)*(.7+.6*nB.r),rock);
   diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*mix(vec3(1.),uGlow*.35+.75,.5),gSoft*(1.-rock)*.35);
   diffuseColor.rgb=mix(diffuseColor.rgb,mossC,gMoss);`).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.6,gMoss);')
@@ -210,6 +213,9 @@ float hsh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`).
   {float e=.35;vec2 q=wp*.21;float h0=texture2D(uNoise,q).g,hx=texture2D(uNoise,q+vec2(.004,0.)).g,hz=texture2D(uNoise,q+vec2(0.,.004)).g;
    vec2 q2=wp*.9;float k0=texture2D(uNoise,q2).r,kx=texture2D(uNoise,q2+vec2(.004,0.)).r,kz=texture2D(uNoise,q2+vec2(0.,.004)).r;
    vec3 pw=vec3((h0-hx)*2.2+(k0-kx)*.5,0.,(h0-hz)*2.2+(k0-kz)*.5)*(1.-smoothstep(20.,90.,gDist));
+   vec3 sa=texture2D(uSnowN,wp*.33).xyz*2.-1.,sb=texture2D(uSnowN,wp*.071+.37).xyz*2.-1.;
+   float sf=1.-smoothstep(6.,45.,gDist);
+   pw+=vec3(sa.x+sb.x*.6,0.,-(sa.y+sb.y*.6))*.55*sf*(1.-smoothstep(.6,.78,1.-vWN.y+.2));
    normal=normalize(normal+mat3(viewMatrix)*pw);}`)
   .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
   float vn=texture2D(uNoise,wp*.05).a,vn2=texture2D(uNoise,wp*.16+.3).a;

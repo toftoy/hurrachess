@@ -337,11 +337,17 @@ let _kit=null;
 function cabinKit(){
   if(_kit)return _kit;
   const WD=6.4,DP=5.2,HT=2.8,TK=.24,DOOR=1.5;
-  function plankTex(){const c=document.createElement('canvas');c.width=64;c.height=256;const x=c.getContext('2d');x.fillStyle='#b08a5c';x.fillRect(0,0,64,256);
-    for(let y=0;y<256;y+=32){x.fillStyle='rgba(60,35,15,.55)';x.fillRect(0,y,64,3);x.fillStyle='rgba(255,230,190,.12)';x.fillRect(0,y+3,64,5);}
-    for(let i=0;i<60;i++){x.fillStyle='rgba(70,40,15,.12)';x.fillRect(Math.random()*64,Math.random()*256,1,rnd(6,24));}
-    const t=srgb(new T.CanvasTexture(c));t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(2,1);return t;}
-  const woodIn=new T.MeshStandardMaterial({map:plankTex(),roughness:.9}),woodDark=std(0x4a3222),floorM=std(0x7a5a3a),stone=std(0x7b7f88);
+  // Poly Haven (CC0): wood_planks og weathered_planks, nedskalert i assets/tex
+  const texL=(u,col,rx,ry)=>{const t=new T.TextureLoader().load(u);if(col)srgb(t);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=4;return t;};
+  const woodIn=new T.MeshStandardMaterial({map:texL('assets/tex/planks_diff.jpg',1,2.2,1),normalMap:texL('assets/tex/planks_nor.jpg',0,2.2,1),normalScale:new T.Vector2(.9,.9),roughness:.85,color:C(0xe6d2b8)}),
+    woodDark=std(0x4a3222),floorM=new T.MeshStandardMaterial({map:texL('assets/tex/floor_diff.jpg',1,2.4,2),normalMap:texL('assets/tex/floor_nor.jpg',0,2.4,2),roughness:.8,color:C(0xd0b898)}),stone=std(0x7b7f88);
+  // vindusrute innenfra: natthimmel med sprosser i stedet for flat blå flate
+  let _nw=null;function nightWin(){if(_nw)return _nw;const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
+    const g=x.createLinearGradient(0,0,0,128);g.addColorStop(0,'#0b1430');g.addColorStop(.6,'#1a3050');g.addColorStop(.85,'#3a5a78');g.addColorStop(1,'#c8d6e8');x.fillStyle=g;x.fillRect(0,0,128,128);
+    x.fillStyle='rgba(90,220,180,.25)';x.beginPath();x.ellipse(50,40,70,14,-.2,0,Math.PI*2);x.fill();
+    for(let i=0;i<40;i++){x.fillStyle='rgba(255,255,255,'+(Math.random()*.8+.2)+')';x.fillRect(Math.random()*128,Math.random()*80,1.2,1.2);}
+    x.fillStyle='#3b2616';x.fillRect(0,0,128,7);x.fillRect(0,121,128,7);x.fillRect(0,0,7,128);x.fillRect(121,0,7,128);x.fillRect(60,0,8,128);x.fillRect(0,60,128,8);
+    return _nw=srgb(new T.CanvasTexture(c));}
   function wallPiece(g,w,h,d,x,y,z,ext,inIdx,room,box){
     const mats=Array(6).fill(ext);mats[inIdx]=woodIn;
     const m=new T.Mesh(new T.BoxGeometry(w,h,d),mats);m.position.set(x,y,z);g.add(m);
@@ -363,7 +369,7 @@ function cabinKit(){
     const roof=new T.Mesh(new T.ConeGeometry(WD/Math.SQRT2,2.2,4),std(0x2a2a30));roof.rotation.y=Math.PI/4;roof.scale.set(1.16,1,(DP/WD)*1.16);roof.position.y=HT+1.2;g.add(roof);
     const cap=new T.Mesh(new T.ConeGeometry(WD/Math.SQRT2*.6,1.25,4),std(0xf2f6ff));cap.rotation.y=Math.PI/4;cap.scale.set(1.2,1,(DP/WD)*1.2);cap.position.y=HT+1.2+1.1-.625+.02;g.add(cap);
     const chim=new T.Mesh(new T.BoxGeometry(.7,1.8,.7),stone);chim.position.set(-WD/2+1,HT+1.4,-DP/2+.8);g.add(chim);
-    const wo=bas(0xffcc66,{side:T.DoubleSide}),wi=bas(0x1d2e4e,{side:T.DoubleSide});
+    const wo=bas(0xffcc66,{side:T.DoubleSide}),wi=new T.MeshBasicMaterial({map:nightWin(),side:T.DoubleSide});
     [[-(DOOR/2+fw/2),DP/2],[(DOOR/2+fw/2),DP/2]].forEach(([wx,wz])=>{
       const a=new T.Mesh(new T.PlaneGeometry(.9,.9),wo);a.position.set(wx,1.55,wz+TK/2+.01);g.add(a);
       const b=new T.Mesh(new T.PlaneGeometry(.9,.9),wi);b.position.set(wx,1.55,wz-TK/2-.01);b.rotation.y=Math.PI;g.add(b);
