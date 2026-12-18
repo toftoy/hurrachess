@@ -93,6 +93,7 @@ button.on,button:active{background:rgba(110,231,255,.28);border-color:var(--acc)
 <script src="ear.js"></script>
 <script src="nordlys.js"></script>
 <script src="havdypet.js"></script>
+<script src="vinter.js"></script>
 <script src="hands.js"></script>
 <script>
 (()=>{
@@ -341,7 +342,7 @@ function cabinKit(){
   // Poly Haven (CC0): wood_planks og weathered_planks, nedskalert i assets/tex
   const texL=(u,col,rx,ry)=>{const t=new T.TextureLoader().load(u);if(col)srgb(t);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);t.anisotropy=4;return t;};
   const woodIn=new T.MeshStandardMaterial({map:texL('assets/tex/planks_diff.jpg',1,2.2,1),normalMap:texL('assets/tex/planks_nor.jpg',0,2.2,1),normalScale:new T.Vector2(.9,.9),roughness:.85,color:C(0xe6d2b8)}),
-    woodDark=std(0x4a3222),floorM=new T.MeshStandardMaterial({map:texL('assets/tex/floor_diff.jpg',1,2.4,2),normalMap:texL('assets/tex/floor_nor.jpg',0,2.4,2),roughness:.8,color:C(0xd0b898)}),stone=std(0x7b7f88);
+    woodDark=std(0x4a3222),roofM=std(0x24242a,{roughness:.8}),snowM=std(0xe6edf8,{roughness:.9}),extNor=texL('assets/tex/planks_nor.jpg',0,1.4,1),floorM=new T.MeshStandardMaterial({map:texL('assets/tex/floor_diff.jpg',1,2.4,2),normalMap:texL('assets/tex/floor_nor.jpg',0,2.4,2),roughness:.8,color:C(0xd0b898)}),stone=std(0x7b7f88);
   // vindusrute innenfra: natthimmel med sprosser i stedet for flat blå flate
   let _nw=null;function nightWin(){if(_nw)return _nw;const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
     const g=x.createLinearGradient(0,0,0,128);g.addColorStop(0,'#0b1430');g.addColorStop(.6,'#1a3050');g.addColorStop(.85,'#3a5a78');g.addColorStop(1,'#c8d6e8');x.fillStyle=g;x.fillRect(0,0,128,128);
@@ -354,9 +355,21 @@ function cabinKit(){
     const m=new T.Mesh(new T.BoxGeometry(w,h,d),mats);m.position.set(x,y,z);g.add(m);
     if(box)room.boxes.push({cx:x,cz:z,hx:w/2,hz:d/2});
   }
+  /* slå sammen meshene i en gruppe som deler materiale (hyttene hadde ~30 tegnekall hver) */
+  function mergeStatic(root,skip){
+    root.updateMatrixWorld(true);const inv=new T.Matrix4().copy(root.matrixWorld).invert(),by=new Map();
+    root.traverse(o=>{if(!o.isMesh||o===root)return;let p=o.parent;while(p&&p!==root){if(p===skip)return;p=p.parent;}if(o===skip)return;
+      if(!by.has(o.material))by.set(o.material,[]);by.get(o.material).push(o);});
+    by.forEach((list,mat)=>{if(list.length<2)return;const P=[],N=[],UV=[];
+      list.forEach(o=>{const g=(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone());g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));
+        const p=g.attributes.position,n=g.attributes.normal,u=g.attributes.uv;for(let i=0;i<p.count;i++){P.push(p.getX(i),p.getY(i),p.getZ(i));N.push(n.getX(i),n.getY(i),n.getZ(i));UV.push(u?u.getX(i):0,u?u.getY(i):0);}
+        o.parent.remove(o);});
+      const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('uv',new T.Float32BufferAttribute(UV,2));
+      const m=new T.Mesh(g,mat);root.add(m);});
+  }
   function cabin(scene,idx,x,gy,z,yaw,col){
     const g=new T.Group();g.position.set(x,gy,z);g.rotation.y=yaw;scene.add(g);
-    const ext=std(col),room={x,z,yaw:g.rotation.y,boxes:[]};
+    const ext=new T.MeshStandardMaterial({color:C(col),normalMap:extNor,normalScale:new T.Vector2(1.2,1.2),roughness:.85}),room={x,z,yaw:g.rotation.y,boxes:[]};
     const fw=(WD-DOOR)/2;
     wallPiece(g,WD,HT,TK,0,HT/2,-DP/2,ext,4,room,true);
     wallPiece(g,TK,HT,DP,-WD/2,HT/2,0,ext,0,room,true);
@@ -367,10 +380,13 @@ function cabinKit(){
     const fl=new T.Mesh(new T.BoxGeometry(WD,.12,DP),floorM);fl.position.y=.06;g.add(fl);
     const ceil=new T.Mesh(new T.BoxGeometry(WD,.16,DP),woodDark);ceil.position.y=HT+.08;g.add(ceil);
     [-1.6,0,1.6].forEach(bz=>{const bm=new T.Mesh(new T.BoxGeometry(WD,.14,.18),woodDark);bm.position.set(0,HT-.08,bz);g.add(bm);});
-    const roof=new T.Mesh(new T.ConeGeometry(WD/Math.SQRT2,2.2,4),std(0x2a2a30));roof.rotation.y=Math.PI/4;roof.scale.set(1.16,1,(DP/WD)*1.16);roof.position.y=HT+1.2;g.add(roof);
-    const cap=new T.Mesh(new T.ConeGeometry(WD/Math.SQRT2*.6,1.25,4),std(0xf2f6ff));cap.rotation.y=Math.PI/4;cap.scale.set(1.2,1,(DP/WD)*1.2);cap.position.y=HT+1.2+1.1-.625+.02;g.add(cap);
+    /* saltak med møne langs bredden, snølag oppå og gavler i veggfargen */
+    const RH=2.0,RD=DP*.62,prism=(w,h,len)=>{const sh=new T.Shape();sh.moveTo(-w,0);sh.lineTo(0,h);sh.lineTo(w,0);sh.lineTo(-w,0);return new T.ExtrudeGeometry(sh,{depth:len,bevelEnabled:false}).translate(0,0,-len/2).rotateY(Math.PI/2);};
+    const roof=new T.Mesh(prism(RD,RH,WD*1.14),roofM);roof.position.y=HT;g.add(roof);
+    const snow=new T.Mesh(prism(RD*1.01,RH*1.01,WD*1.16),snowM);snow.position.y=HT+.09;snow.scale.set(1,1,1);g.add(snow);
+    [-1,1].forEach(sd=>{const sh=new T.Shape();sh.moveTo(-DP/2,0);sh.lineTo(0,RH*(DP/2)/RD);sh.lineTo(DP/2,0);sh.lineTo(-DP/2,0);const gm=new T.Mesh(new T.ShapeGeometry(sh),ext);gm.rotation.y=sd*Math.PI/2;gm.position.set(sd*(WD/2+TK/2+.005),HT,0);g.add(gm);});
     const chim=new T.Mesh(new T.BoxGeometry(.7,1.8,.7),stone);chim.position.set(-WD/2+1,HT+1.4,-DP/2+.8);g.add(chim);
-    const wo=bas(0xffcc66,{side:T.DoubleSide}),wi=new T.MeshBasicMaterial({map:nightWin(),side:T.DoubleSide});
+    const wo=bas(0xeab056,{side:T.DoubleSide}),wi=new T.MeshBasicMaterial({map:nightWin(),side:T.DoubleSide});
     [[-(DOOR/2+fw/2),DP/2],[(DOOR/2+fw/2),DP/2]].forEach(([wx,wz])=>{
       const a=new T.Mesh(new T.PlaneGeometry(.9,.9),wo);a.position.set(wx,1.55,wz+TK/2+.01);g.add(a);
       const b=new T.Mesh(new T.PlaneGeometry(.9,.9),wi);b.position.set(wx,1.55,wz-TK/2-.01);b.rotation.y=Math.PI;g.add(b);
@@ -409,6 +425,7 @@ function cabinKit(){
     const lb=new T.Mesh(new T.SphereGeometry(.14,10,8),bas(0xffe0a0));lb.position.set(0,HT-.66,0);inn.add(lb);
     const lg=glowSprite('255,215,150',1.8,.8);lg.position.set(0,HT-.66,0);inn.add(lg);
     const smoke=[];for(let k=0;k<6;k++){const s=new T.Sprite(new T.SpriteMaterial({map:glowTex('210,215,225'),transparent:true,depthWrite:false,opacity:.3}));g.add(s);smoke.push({s,ph:k/6});}
+    mergeStatic(g,inn);mergeStatic(inn,null);
     const cb={g,inn,room,x,z,gy,yaw:g.rotation.y,smoke,chim:new T.Vector3(-WD/2+1,HT+2.4,-DP/2+.8),fireGlow:ffl,fireFace:fo};return cb;
   }
   return _kit={cabin,WD,DP,HT};
@@ -416,206 +433,7 @@ function cabinKit(){
 
 /* ================= verden 1: vinterlandsby ================= */
 const smooth=(a,b,x)=>sstep(x,a,b);
-function buildWinter(){
-  const BG=0x070d1c,scene=new T.Scene();scene.background=new T.Color(BG);scene.fog=new T.FogExp2(C(BG),.0042);
-  scene.add(starField(3000,1800,1.7));
-  const moonPos=new T.Vector3(420,330,-560);
-  const moon=new T.Mesh(new T.SphereGeometry(28,24,16),new T.MeshBasicMaterial({color:0xf4f1de,fog:false,toneMapped:false}));moon.position.copy(moonPos);scene.add(moon);
-  const mg=glowSprite('230,235,255',360,.55);mg.position.copy(moonPos);scene.add(mg);
-  const hemi=HL(0x6a88c8,0x1c2848,.5),moonL=DL(0xaec4ff,.8);moonL.position.copy(moonPos);scene.add(hemi,moonL);
-
-  const FIRE=new T.Vector3(0,0,-4.5),LAKE=new T.Vector3(-55,0,-10);
-  const Hs=(x,z)=>{
-    const d=Math.hypot(x,z+10),flat=smooth(55,100,d);
-    let h=flat*(3.4*Math.sin(x*.022)*Math.cos(z*.027)+2.2*Math.sin(x*.055+z*.04)+1.2*Math.cos(x*.11-z*.09));
-    h-=1.7*(1-smooth(20,34,Math.hypot(x-LAKE.x,z-LAKE.z)));
-    return h;
-  };
-  const gg=new T.PlaneGeometry(800,800,170,170).rotateX(-Math.PI/2),gp=gg.attributes.position,gc=new Float32Array(gp.count*3);
-  for(let i=0;i<gp.count;i++){const x=gp.getX(i),z=gp.getZ(i);gp.setY(i,Hs(x,z));const k=.88+.12*Math.sin(x*.31)*Math.sin(z*.27);gc[i*3]=.74*k;gc[i*3+1]=.82*k;gc[i*3+2]=.98*k;}
-  gg.setAttribute('color',new T.BufferAttribute(gc,3));gg.computeVertexNormals();
-  scene.add(new T.Mesh(gg,new T.MeshStandardMaterial({vertexColors:true,roughness:.95})));
-  const lakeMat=std(0x8fc0ea,{roughness:.1,metalness:.15,emissive:0x0a3a2a});
-  const lake=new T.Mesh(new T.CircleGeometry(27,48).rotateX(-Math.PI/2),lakeMat);lake.position.set(LAKE.x,-.6,LAKE.z);scene.add(lake);
-
-  const frag=`varying vec2 vUv;uniform float time;uniform float ph;
-  void main(){
-    float cur=sin(vUv.x*22.+time*.55+sin(vUv.x*6.+time*.3+ph)*2.)*.5+.5;
-    float rays=pow(cur,2.2);
-    float fade=smoothstep(0.,.1,vUv.y)*(1.-smoothstep(.3,1.,vUv.y));
-    float edge=smoothstep(0.,.12,vUv.x)*(1.-smoothstep(.88,1.,vUv.x));
-    vec3 col=mix(vec3(.12,1.,.5),vec3(.62,.28,.95),smoothstep(.4,1.,vUv.y));
-    gl_FragColor=vec4(col*(.45+rays),(.12+rays*.6)*fade*edge);
-  }`;
-  const amats=[];
-  function ribbon(R,y0,h,ph){
-    const N=90,pos=[],uv=[],idx=[];
-    for(let i=0;i<=N;i++){
-      const u=i/N,a=(u-.5)*2.4+ph*.05,s=Math.sin(a),c=Math.cos(a),rr=R+Math.sin(u*7+ph)*18;
-      pos.push(rr*s,y0+Math.sin(u*5+ph)*14,-rr*c, rr*s*1.12,y0+h+Math.sin(u*3+ph)*30,-rr*c*1.12);
-      uv.push(u,0,u,1);if(i<N){const k=i*2;idx.push(k,k+1,k+2,k+1,k+3,k+2);}
-    }
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(idx);
-    const m=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,uniforms:{time:{value:0},ph:{value:ph}},
-      vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:frag});
-    amats.push(m);const mesh=new T.Mesh(g,m);mesh.frustumCulled=false;mesh.renderOrder=2;scene.add(mesh);
-  }
-  ribbon(380,70,170,0);ribbon(470,95,150,2.3);ribbon(300,60,120,4.1);ribbon(520,120,130,5.2);
-
-  // ---- hytter du kan gå inn i ----
-  const PLAZA=new T.Vector3(0,0,-4.5),{WD,DP,HT}=cabinKit();
-  const wallCols=[0x8a2b22,0xb7752f,0xd9d2c0,0x2f5d8a,0x7a2f2f,0xa8452a,0x5c7a4a,0xc9b27a];
-  const cabins=[],rooms=[],circles=[];
-  const cabinAt=[[-18,-28],[16,-30],[32,-10],[-24,14],[10,28],[-8,-44],[30,18],[46,-28]];
-  cabinAt.forEach(([x,z],i)=>{const cb=cabinKit().cabin(scene,i,x,Hs(x,z),z,Math.atan2(-(x-PLAZA.x),-(z-PLAZA.z)),wallCols[i%wallCols.length]);cabins.push(cb);rooms.push(cb.room);});
-  const toWorld=(c,lx,ly,lz)=>{const s=Math.sin(c.yaw),co=Math.cos(c.yaw);return new T.Vector3(c.x+lx*co+lz*s,c.gy+ly,c.z-lx*s+lz*co);};
-
-  (function(){
-    const x=34,z=-44,g=new T.Group();g.position.set(x,Hs(x,z),z);g.rotation.y=Math.atan2(-(x-PLAZA.x),-(z-PLAZA.z));scene.add(g);
-    const wood=std(0x3b2a1e),roofM=std(0x1b1b20),room={x,z,yaw:g.rotation.y,boxes:[{cx:0,cz:0,hx:3.8,hz:5.3},{cx:0,cz:-6.2,hx:1.8,hz:1.8}]};
-    const nave=new T.Mesh(new T.BoxGeometry(7,5,10),wood);nave.position.y=2.5;
-    const r1=new T.Mesh(new T.ConeGeometry(6.2,3.2,4),roofM);r1.rotation.y=Math.PI/4;r1.scale.set(1,1,1.5);r1.position.y=6.6;
-    const tw=new T.Mesh(new T.BoxGeometry(3,6,3),wood);tw.position.set(0,5,-6.2);
-    const r2=new T.Mesh(new T.ConeGeometry(2.6,2.4,4),roofM);r2.rotation.y=Math.PI/4;r2.position.set(0,9.2,-6.2);
-    const r3=new T.Mesh(new T.ConeGeometry(1.7,4.4,4),roofM);r3.rotation.y=Math.PI/4;r3.position.set(0,12.2,-6.2);
-    const cs=new T.Mesh(new T.BoxGeometry(.12,1.2,.12),roofM);cs.position.set(0,14.9,-6.2);
-    const cs2=new T.Mesh(new T.BoxGeometry(.6,.12,.12),roofM);cs2.position.set(0,14.9,-6.2);
-    g.add(nave,r1,tw,r2,r3,cs,cs2);
-    const wo=bas(0xffcc66);[-2.2,0,2.2].forEach(wx=>{const w=new T.Mesh(new T.PlaneGeometry(.9,1.8),wo);w.position.set(wx,2.6,5.01);g.add(w);const gl=glowSprite('255,190,90',4.5,.5);gl.position.set(wx,2.6,5.8);g.add(gl);});
-    const dr=new T.Mesh(new T.PlaneGeometry(1.4,2.4),bas(0x2a1a10));dr.position.set(0,1.2,5.02);g.add(dr);
-    rooms.push(room);
-  })();
-
-  const fire=new T.Group();fire.position.set(PLAZA.x,Hs(0,PLAZA.z),PLAZA.z);scene.add(fire);
-  const logGeo=new T.CylinderGeometry(.12,.12,1.7,6);
-  for(let i=0;i<6;i++){const g=new T.Group();g.rotation.y=i/6*TAU;const l=new T.Mesh(logGeo,std(0x6a4426));l.position.set(.4,.65,0);l.rotation.z=.42;g.add(l);fire.add(g);}
-  for(let i=0;i<10;i++){const a=i/10*TAU,s=new T.Mesh(new T.SphereGeometry(.26,8,6),std(0x777b85));s.position.set(Math.cos(a)*1.15,.12,Math.sin(a)*1.15);s.scale.y=.7;fire.add(s);}
-  for(let i=0;i<4;i++){const a=i/4*TAU+.4,b=new T.Mesh(new T.CylinderGeometry(.24,.24,2.2,8).rotateZ(Math.PI/2),std(0x5a3a22));b.position.set(Math.cos(a)*3.3,.3,Math.sin(a)*3.3);b.rotation.y=-a+Math.PI/2;fire.add(b);}
-  const flames=[];
-  [[.1,.2,1.3,.35],[-.15,-.1,1.0,.28],[.05,-.2,.8,.25]].forEach(([x,z,h,r],i)=>{
-    const f=new T.Mesh(new T.ConeGeometry(r,h,8),new T.MeshBasicMaterial({color:C(i?0xffd060:0xff8a30),transparent:true,opacity:.85,blending:T.AdditiveBlending,depthWrite:false}));
-    f.position.set(x,.8+h/2,z);f.userData={ph:rnd(0,TAU)};fire.add(f);flames.push(f);
-  });
-  const fg1=glowSprite('255,140,40',3.2),fg2=glowSprite('255,90,20',6,.5);fg1.position.y=1.1;fg2.position.y=1.0;fire.add(fg1,fg2);
-  const fl=PL(0xff8a3a,1.3,34,1.6);fl.position.set(PLAZA.x,Hs(0,PLAZA.z)+1.4,PLAZA.z);scene.add(fl);
-  circles.push({x:PLAZA.x,z:PLAZA.z,r:1.6});
-  const SN=90,sp=new Float32Array(SN*3),sv=new Float32Array(SN*3);
-  const resetSpark=i=>{sp[i*3]=rnd(-.4,.4);sp[i*3+1]=rnd(.8,1.4);sp[i*3+2]=rnd(-.4,.4);sv[i*3]=rnd(-.4,.4);sv[i*3+1]=rnd(1,2.4);sv[i*3+2]=rnd(-.4,.4);};
-  for(let i=0;i<SN;i++){resetSpark(i);sp[i*3+1]+=rnd(0,5);}
-  const spG=new T.BufferGeometry();spG.setAttribute('position',new T.BufferAttribute(sp,3));
-  const sparks=new T.Points(spG,new T.PointsMaterial({map:glowTex('255,170,60'),size:.22,transparent:true,depthWrite:false,blending:T.AdditiveBlending}));sparks.frustumCulled=false;fire.add(sparks);
-
-  for(let i=0;i<6;i++){
-    const a=i/6*TAU+.5,x=Math.cos(a)*11,z=PLAZA.z+Math.sin(a)*11,y=Hs(x,z),g=new T.Group();g.position.set(x,y,z);scene.add(g);
-    const pole=new T.Mesh(new T.CylinderGeometry(.07,.09,3.2,8),std(0x22262e,{metalness:.6}));pole.position.y=1.6;
-    const lh=new T.Mesh(new T.SphereGeometry(.2,10,8),bas(0xffe2a8));lh.position.y=3.3;
-    const lg=glowSprite('255,215,150',5,.75);lg.position.y=3.3;g.add(pole,lh,lg);circles.push({x,z,r:.3});
-  }
-  (function(){
-    const g=new T.Group();g.position.set(6,Hs(6,-2),-2);scene.add(g);const w=std(0xf4f8ff);
-    [[.9,.9],[.68,2.0],[.48,2.85]].forEach(([r,y])=>{const s=new T.Mesh(new T.SphereGeometry(r,14,10),w);s.position.y=y;g.add(s);});
-    const nose=new T.Mesh(new T.ConeGeometry(.08,.5,8).rotateX(Math.PI/2),std(0xff8a1a));nose.position.set(0,2.85,.55);g.add(nose);
-    [-.15,.15].forEach(ex=>{const e=new T.Mesh(new T.SphereGeometry(.05,6,6),std(0x111111));e.position.set(ex,2.95,.43);g.add(e);});
-    const hat=new T.Mesh(new T.CylinderGeometry(.3,.3,.4,12),std(0x1a1a1f));hat.position.y=3.5;const br=new T.Mesh(new T.CylinderGeometry(.5,.5,.06,12),std(0x1a1a1f));br.position.y=3.3;g.add(hat,br);
-    const sc=new T.Mesh(new T.TorusGeometry(.5,.09,8,16),std(0xc0392b));sc.position.y=2.45;sc.rotation.x=Math.PI/2;g.add(sc);
-    [-1,1].forEach(s=>{const a=new T.Mesh(new T.CylinderGeometry(.03,.03,1.1,5),std(0x5a3a22));a.position.set(s*.85,2.1,0);a.rotation.z=s*-1.0;g.add(a);});
-    circles.push({x:6,z:-2,r:.9});
-  })();
-  (function(){
-    const x=-9,z=-9,g=new T.Group();g.position.set(x,Hs(x,z),z);g.rotation.y=.6;scene.add(g);
-    const red=std(0xa8262a),dk=std(0x22262e);
-    const body=new T.Mesh(new T.BoxGeometry(2.4,.7,1.1),red);body.position.y=.65;const back=new T.Mesh(new T.BoxGeometry(.2,.9,1.1),red);back.position.set(-1.1,1.1,0);g.add(body,back);
-    [-.45,.45].forEach(rz=>{const r=new T.Mesh(new T.BoxGeometry(3,.08,.1),dk);r.position.set(0,.2,rz);g.add(r);const c=new T.Mesh(new T.TorusGeometry(.4,.05,6,12,Math.PI),dk);c.position.set(1.5,.5,rz);c.rotation.z=-Math.PI/2;g.add(c);});
-    [[0xc9a43a,.2,.5],[0x2a8a5a,-.4,.4],[0x2a5ab0,.5,-.35]].forEach(([c,bx,bz])=>{const b=new T.Mesh(new T.BoxGeometry(.5,.4,.45),std(c));b.position.set(bx,1.15,bz*.6);g.add(b);const rb=new T.Mesh(new T.BoxGeometry(.52,.42,.07),std(0xf2f2f2));rb.position.copy(b.position);g.add(rb);});
-    circles.push({x,z,r:1.7});
-  })();
-
-  function reindeer(){
-    const g=new T.Group(),brown=std(0x6b4a33),light=std(0xe8e2d6),legs=[];
-    const body=new T.Mesh(new T.SphereGeometry(1,14,10),brown);body.scale.set(1.25,.6,.55);body.position.y=1.5;g.add(body);
-    const ch=new T.Mesh(new T.SphereGeometry(1,10,8),light);ch.scale.set(.5,.5,.45);ch.position.set(1.0,1.4,0);g.add(ch);
-    const neck=new T.Mesh(new T.CylinderGeometry(.2,.3,.95,8),brown);neck.position.set(1.3,2.0,0);neck.rotation.z=-.5;g.add(neck);
-    const head=new T.Group();head.position.set(1.65,2.4,0);g.add(head);
-    head.add(new T.Mesh(new T.SphereGeometry(.3,10,8),brown));
-    const sn=new T.Mesh(new T.CylinderGeometry(.12,.17,.5,8).rotateZ(-Math.PI/2),brown);sn.position.set(.35,-.1,0);head.add(sn);
-    const ns=new T.Mesh(new T.SphereGeometry(.07,8,6),std(0x1a1a1a));ns.position.set(.62,-.08,0);head.add(ns);
-    [-1,1].forEach(s=>{
-      const a=new T.Group();a.position.set(0,.25,s*.16);a.rotation.x=s*.5;head.add(a);
-      const m=new T.Mesh(new T.CylinderGeometry(.03,.05,.9,5),light);m.position.y=.45;m.rotation.z=.4;a.add(m);
-      [.25,.5,.72].forEach(h=>{const b=new T.Mesh(new T.CylinderGeometry(.02,.03,.35,4),light);b.position.set(-.08+h*.4,h,.06*s);b.rotation.z=-.7;a.add(b);});
-      const e=new T.Mesh(new T.ConeGeometry(.07,.25,6),brown);e.position.set(-.1,.2,s*.3);e.rotation.x=s*1.2;head.add(e);
-    });
-    [[.8,.5],[.8,-.5],[-.8,.5],[-.8,-.5]].forEach(([lx,lz])=>{const p=new T.Group();p.position.set(lx,1.3,lz*.7);const l=new T.Mesh(new T.CylinderGeometry(.09,.06,1.3,6).translate(0,-.65,0),brown);p.add(l);g.add(p);legs.push(p);});
-    const tl=new T.Mesh(new T.SphereGeometry(.15,8,6),light);tl.position.set(-1.35,1.75,0);g.add(tl);
-    g.scale.setScalar(1.1);g.userData={legs,head};return g;
-  }
-  const deer=[[60,12,8],[-40,48,9],[28,-78,7]].map(([cx,cz,R])=>{const g=reindeer();scene.add(g);return{g,cx,cz,R,ph:rnd(0,TAU),sp:1.1};});
-
-  const firs=[],treeC=[];let tries=0;
-  while(firs.length<300&&tries++<5000){
-    const a=rnd(0,TAU),d=rnd(20,220),x=Math.cos(a)*d,z=Math.sin(a)*d;
-    if(Math.hypot(x-PLAZA.x,z-PLAZA.z)<16)continue;
-    if(cabinAt.some(([cx,cz])=>Math.hypot(cx-x,cz-z)<10))continue;
-    if(Math.hypot(x-34,z+44)<15)continue;
-    if(Math.hypot(x-LAKE.x,z-LAKE.z)<31)continue;
-    if(Math.hypot(x-6,z+2)<3||Math.hypot(x+9,z+9)<4)continue;
-    const s=rnd(.8,1.9);firs.push({x,y:Hs(x,z),z,s});if(d<70)treeC.push({x,z,r:.55*s});
-  }
-  addFirs(scene,firs,()=>pick([0x173d2f,0x1b4733,0x12332a]),true);
-  treeC.forEach(c=>circles.push(c));
-
-  const NN=2200,np=new Float32Array(NN*3),ns=new Float32Array(NN);
-  for(let i=0;i<NN;i++){np[i*3]=rnd(-40,40);np[i*3+1]=rnd(0,30);np[i*3+2]=rnd(-60,20);ns[i]=rnd(.7,1.8);}
-  const ng=new T.BufferGeometry();ng.setAttribute('position',new T.BufferAttribute(np,3));
-  const snowP=new T.Points(ng,new T.PointsMaterial({map:glowTex('255,255,255'),size:.17,transparent:true,opacity:.85,depthWrite:false}));snowP.frustumCulled=false;scene.add(snowP);
-  const trail=[];for(let k=0;k<8;k++){const s=glowSprite('220,235,255',9-k*.8,1-k*.11);s.visible=false;scene.add(s);trail.push(s);}
-  let nextStar=4,tStart=-10;const p0=new T.Vector3(),dir=new T.Vector3();
-
-  const cabinLight=PL(0xffb060,0,12,1.6);scene.add(cabinLight);
-  let indoor=0;
-  const gy=(x,z)=>Hs(x,z)+1.7;
-  const orbs=[
-    toWorld(cabins[0],1.2,1.35,.4),toWorld(cabins[3],-1.2,1.35,.4),
-    new T.Vector3(30,Hs(30,-34)+1.4,-34),new T.Vector3(-34,Hs(-34,-10)+1.4,-10),
-    new T.Vector3(75,Hs(75,62)+1.4,62),new T.Vector3(-75,Hs(-75,72)+1.4,72),
-    new T.Vector3(66,Hs(66,12)+1.4,12),new T.Vector3(0,Hs(0,-110)+1.4,-110)
-  ];
-
-  return{scene,audio:'winter',start:[0,gy(0,0),0],orbs,
-    move:{speed:2.4,flight:false,ground:gy,limit:190,circles,rooms},
-    update(t,dt){
-      amats.forEach(m=>m.uniforms.time.value=t);
-      flames.forEach(f=>{const k=1+.18*Math.sin(t*9+f.userData.ph)+.1*Math.sin(t*17+f.userData.ph*2);f.scale.set(1/k*.9+.1,k,1/k*.9+.1);f.rotation.y=t*2;});
-      fg1.scale.setScalar(3.2*(1+.1*Math.sin(t*11)));fl.intensity=1.3+.3*Math.sin(t*13)+.2*Math.sin(t*23);
-      for(let i=0;i<SN;i++){sp[i*3]+=sv[i*3]*dt;sp[i*3+1]+=sv[i*3+1]*dt;sp[i*3+2]+=sv[i*3+2]*dt;if(sp[i*3+1]>7)resetSpark(i);}
-      spG.attributes.position.needsUpdate=true;
-      const cx=rig.position.x,cz=rig.position.z;
-      for(let i=0;i<NN;i++){np[i*3+1]-=ns[i]*dt;np[i*3]+=Math.sin(t*.5+i)*.3*dt;if(np[i*3+1]<0)np[i*3+1]=30;}
-      snowP.position.set(cx,rig.position.y-1.7,cz-20);ng.attributes.position.needsUpdate=true;snowP.visible=indoor<.5;
-      if(t>nextStar){tStart=t;nextStar=t+rnd(7,13);p0.set(rnd(-250,250),rnd(150,260),-rnd(250,400));dir.set(rnd(-1,1),rnd(-.5,-.2),rnd(-.3,.3)).normalize();}
-      const age=t-tStart;trail.forEach((s,k)=>{const a=age-k*.035;s.visible=a>0&&a<1.3;if(s.visible)s.position.copy(p0).addScaledVector(dir,a*260);});
-      lakeMat.emissiveIntensity=.7+.5*Math.sin(t*.5);
-      cabins.forEach(c=>{
-        c.inn.visible=Math.hypot(c.x-cx,c.z-cz)<18;
-        c.smoke.forEach(o=>{const f=(t*.18+o.ph)%1;o.s.position.set(c.chim.x+f*1.6+Math.sin(t+o.ph*9)*.2,c.chim.y+f*5,c.chim.z);o.s.scale.setScalar(.8+f*2.8);o.s.material.opacity=(1-f)*.34*Math.min(1,f*6);});
-      });
-      deer.forEach((d,i)=>{
-        const a=d.ph+t*d.sp/d.R,x=d.cx+Math.cos(a)*d.R,z=d.cz+Math.sin(a)*d.R;
-        d.g.position.set(x,Hs(x,z),z);d.g.rotation.y=-(a+Math.PI/2);
-        d.g.userData.legs.forEach((l,k)=>{l.rotation.z=Math.sin(t*5+(k===1||k===2?Math.PI:0)+i)*.5;});
-        d.g.userData.head.rotation.z=Math.sin(t*.8+i)*.25-.15;
-      });
-      let near=null,nd=1e9,inside=false;
-      cabins.forEach(c=>{const d=Math.hypot(c.x-cx,c.z-cz);if(d<nd){nd=d;near=c;}});
-      if(near){
-        const s=Math.sin(near.yaw),co=Math.cos(near.yaw),dx=cx-near.x,dz=cz-near.z,lx=dx*co-dz*s,lz=dx*s+dz*co;
-        inside=Math.abs(lx)<WD/2-.1&&Math.abs(lz)<DP/2-.1;
-        cabinLight.position.copy(toWorld(near,0,HT-.7,0));
-      }
-      indoor+=((inside?1:0)-indoor)*Math.min(1,dt*4);AU.indoor=indoor;slowF=1-.55*indoor;
-      hemi.intensity=1.0*(1-.85*indoor);moonL.intensity=1.1*(1-.95*indoor);cabinLight.intensity=2.2*indoor;
-    }};
-}
+/* verden 1: vinterlandsby ligger i vinter.js */
 
 /* ================= verden 2: rommet ================= */
 function buildSpace(){
@@ -939,7 +757,7 @@ function discover(id){
 const X={T,C,TAU,clamp,causticTex,parallaxDust,glowTex,glowSprite,std,bas,rig,head,AU,toast,discover,starField,cabinKit,toneEnv,noiseTick,say,pxScale,setSlow:v=>{slowF=v;}};
 const worlds=[
   {name:'Nordlysekko',icon:'🌌',build:()=>buildNordlys(X)},
-  {name:'Vinterlandsby',icon:'🏘️',build:buildWinter},
+  {name:'Vinterlandsby',icon:'🏘️',build:()=>buildVinter(X)},
   {name:'Rommet',icon:'🪐',build:buildSpace},
   {name:'Havdypet',icon:'🐋',build:()=>buildHavdypet(X)},
   {name:'Fantasibanen',icon:'🎢',build:buildCoaster},
