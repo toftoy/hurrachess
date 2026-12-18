@@ -1198,7 +1198,8 @@ $('bGo').addEventListener('click',toggleWalk);
 $('bCenter').addEventListener('click',recenter);
 $('bSnd').addEventListener('click',()=>{auInit();AU.on=!AU.on;if(AU.master)AU.master.gain.value=AU.on?.9:0;$('bSnd').textContent=AU.on?'🔊 Lyd':'🔇 Lyd';});
 $('kRange').addEventListener('input',e=>{const m=+e.target.value;postMat.uniforms.k.value.set(.15*m,.10*m);});
-function startApp(withVR){auInit();enableSensors();$('intro').style.display='none';if(withVR)setVR(true);if(W&&W.onStart)W.onStart();}
+// iOS viser ett tillatelsesvindu om gangen: spør om bevegelse først, deretter mikrofon
+function startApp(withVR){auInit();const sens=enableSensors();$('intro').style.display='none';if(withVR)setVR(true);Promise.resolve(sens).catch(()=>{}).then(()=>{if(W&&W.onStart)W.onStart();});}
 /* håndstyring (beta): pek = gå, flat hånd = stopp, klyp = velg */
 function pinchSelect(){const b=[btnNext,btnGo].find(b=>b.g.visible&&b.dwell>.05&&b.cool<=0);if(b){b.dwell=0;b.cool=1.4;b.fire();}else if(W&&W.onTap)W.onTap();}
 const hands=window.Hands?Hands.make(g=>{
@@ -1238,7 +1239,7 @@ function adapt(raw){
 let fpsN=0,fpsT=0;
 function frame(now){
   const raw=(now-last)/1000;last=now;
-  fpsN++;if(now-fpsT>1000){const el=$('perf');if(el)el.textContent=Math.round(fpsN*1000/(now-fpsT))+' fps · PR '+PR.toFixed(2)+' · '+renderer.info.render.triangles+' △'+(AU.ctx?' · lyd '+AU.ctx.state+' '+(AU.ctx.sampleRate/1000)+'k':' · lyd av')+(AU.micLevel>=0?' · mic '+(AU.micLevel*100).toFixed(1)+'%':'');fpsN=0;fpsT=now;}
+  fpsN++;if(now-fpsT>1000){const el=$('perf');if(el)el.textContent=Math.round(fpsN*1000/(now-fpsT))+' fps · PR '+PR.toFixed(2)+' · '+renderer.info.render.triangles+' △'+(AU.ctx?' · lyd '+AU.ctx.state+' '+(AU.ctx.sampleRate/1000)+'k':' · lyd av')+(AU.micLevel>=0?' · mic '+(AU.micLevel*100).toFixed(1)+'%':(AU.micErr?' · mic av: '+AU.micErr:''));fpsN=0;fpsT=now;}
   if(!paused){adapt(raw);renderer.info.autoReset=false;renderer.info.reset();tick(Math.min(.05,raw));}
   requestAnimationFrame(frame);
 }

@@ -605,7 +605,7 @@ let S=zero;const fakeQ=[];
 let auReady=false;
 function startMic(){
   if(mic||micAsk)return;
-  if(!AU.ctx)return; // låses opp av Start-trykket (onStart); ikke mas før det
+  if(!AU.ctx){AU.micErr='venter på Start';return;} // låses opp av Start-trykket (onStart); ikke mas før det
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){X.say('Ingen mikrofon her. Trykk på skjermen for å klappe.',8000);return;}
   // iOS: play-and-record holder lyden i gang mens mikrofonen er på, og ignorerer stillemodus-bryteren
   try{if(navigator.audioSession)navigator.audioSession.type='play-and-record';}catch(e){}
@@ -615,10 +615,11 @@ function startMic(){
     const src=c.createMediaStreamSource(st),an=c.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;src.connect(an);
     // Safari prosesserer bare noder som henger på destination: koble til via stum gain
     const z=c.createGain();z.gain.value=0;an.connect(z);z.connect(c.destination);
+    AU.micErr='';X.toast('🎤 Dalen lytter',2.5);
     mic={st,an,z,src,buf:new Float32Array(2048),zeroT:0,warned:false};ear=Ear.make(c.sampleRate);
     if(c.state!=='running')c.resume().catch(()=>{});
     X.say('Mikrofonen er på. Dalen lytter.',6000);
-  }).catch(e=>{micAsk=false;X.say('Fikk ikke mikrofon ('+(e&&e.name||'feil')+'). Sjekk Innstillinger › Safari › Mikrofon. Trykk på skjermen for å klappe.',10000);});
+  }).catch(e=>{micAsk=false;AU.micErr=(e&&e.name)||'feil';X.toast('🎤 Fikk ikke mikrofonen. Trykk på skjermen for å prøve igjen.',5);X.say('Fikk ikke mikrofon ('+(e&&e.name||'feil')+'). Sjekk Innstillinger › Safari › Mikrofon. Trykk på skjermen for å klappe.',10000);});
 }
 function stopMic(){if(mic){mic.st.getTracks().forEach(t=>t.stop());try{mic.src.disconnect();mic.z.disconnect();}catch(e){}mic=null;ear=null;}AU.micLevel=-1;}
 
@@ -664,7 +665,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
   onEnter(){startMic();nextHint=tNow+2.5;toast('Dalen sover. Stemmen din vekker den.',4.5);},
   onLeave(){stopMic();},
   onStart(){startMic();if(AU.ctx){auReady=true;}},
-  onTap(){fakeQ.push({type:'clap',strength:.6});},
+  onTap(){if(!mic&&!micAsk&&!w.fake){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,
   debug:{foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
