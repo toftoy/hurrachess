@@ -78,9 +78,9 @@ const ice=new T.Mesh(new T.CircleGeometry(27,64).rotateX(-Math.PI/2),iceMat);ice
 /* ---------- nordlys-bånd ---------- */
 const amats=[];
 {const frag=`varying vec2 vUv;uniform float time;uniform float ph;
-  void main(){float cur=sin(vUv.x*22.+time*.55+sin(vUv.x*6.+time*.3+ph)*2.)*.5+.5;float rays=pow(cur,2.2);
+  void main(){float cur=sin(vUv.x*22.+time*.55+sin(vUv.x*6.+time*.3+ph)*2.)*.5+.5;float rays=pow(cur,3.5);
     float fade=smoothstep(0.,.1,vUv.y)*(1.-smoothstep(.3,1.,vUv.y));float edge=smoothstep(0.,.12,vUv.x)*(1.-smoothstep(.88,1.,vUv.x));
-    vec3 col=mix(vec3(.1,.85,.45),vec3(.55,.25,.85),smoothstep(.45,1.,vUv.y));gl_FragColor=vec4(col*(.4+rays),(.07+rays*.36)*fade*edge);}`;
+    vec3 col=mix(vec3(.1,.85,.45),vec3(.55,.25,.85),smoothstep(.45,1.,vUv.y));gl_FragColor=vec4(col*(.3+rays*1.2),(.035+rays*.32)*fade*edge);}`;
  const ribbon=(Rr,y0,h,ph)=>{const N=90,pos=[],uv=[],idx=[];
    for(let i=0;i<=N;i++){const u=i/N,a=(u-.5)*2.4+ph*.05,s=Math.sin(a),c=Math.cos(a),r2=Rr+Math.sin(u*7+ph)*18;
      pos.push(r2*s,y0+Math.sin(u*5+ph)*14,-r2*c,r2*s*1.12,y0+h+Math.sin(u*3+ph)*30,-r2*c*1.12);uv.push(u,0,u,1);if(i<N){const k=i*2;idx.push(k,k+1,k+2,k+1,k+3,k+2);}}
