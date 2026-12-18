@@ -243,7 +243,7 @@ iceMat.onBeforeCompile=sh=>{
   float cr=texture2D(uNoise,wp*.09).a,cr2=texture2D(uNoise,wp*.31+.5).a;
   float crack=max(1.-smoothstep(0.,.02,abs(cr-.5)),(1.-smoothstep(0.,.015,abs(cr2-.5)))*.6);
   float streak=.6+.4*texture2D(uNoise,vec2(wp.x*.02,wp.y*.15+uTime*.003)).r;
-  totalEmissiveRadiance+=uAur*uE*(.02+.22*fr*streak)+vec3(.35,.45,.6)*crack*.1;
+  totalEmissiveRadiance+=mix(uAur,vec3(.25,.45,.8),.45)*uE*(.01+.1*fr*streak)+vec3(.012,.025,.05)+vec3(.35,.45,.6)*crack*.1;
   `);
 };
 const ice=new T.Mesh(new T.CircleGeometry(LAKE.r+5,64).rotateX(-Math.PI/2),iceMat);ice.position.set(LAKE.x,LAKEY,LAKE.z);ice.receiveShadow=true;scene.add(ice);
@@ -639,9 +639,155 @@ const DISC=[
   {id:'wind',icon:'🌬️',text:'Vinden våknet',hint:'Blås, eller si shhh'},
   {id:'owl',icon:'🦉',text:'Ugla svarer deg',hint:'Rop et kort, dypt «hu»'},
   {id:'song',icon:'🎶',text:'Himmelen synger tilbake',hint:'Syng en liten melodi, og lytt'},
-  {id:'corona',icon:'👑',text:'Nordlyskrona',hint:'Hold en lys tone lenge'}
+  {id:'corona',icon:'👑',text:'Nordlyskrona',hint:'Hold en lys tone lenge'},
+  {id:'lights',icon:'🎄',text:'Det tennes lys i dalen',hint:'Syng videre, så tennes lysene'},
+  {id:'holo',icon:'✨',text:'Nordlysreven står fram av lys',hint:'Syng mot det islagte vannet'}
 ];
 const hueCol=(h,s,l)=>new T.Color().setHSL(((h%1)+1)%1,s,l);
+
+/* ---------- julelys i granene + gårder i liene: tennes når du synger ---------- */
+const XN=36,XPER=30,lightItems=[];
+const xU={uTime:U.uTime,uLit:{value:new Float32Array(XN).fill(1e6)},uScale:X.pxScale,uTex:{value:glowTex()}};
+{
+  const cand=trees.filter(t=>!t.far&&Math.hypot(t.x,t.z)<85).sort((a,b)=>Math.hypot(a.x,a.z-6)-Math.hypot(b.x,b.z-6)).slice(0,XN);
+  const n=cand.length*XPER,pos=new Float32Array(n*3),col=new Float32Array(n*3),aT=new Float32Array(n),aF=new Float32Array(n),aP=new Float32Array(n);
+  let q=0;
+  cand.forEach((t,ti)=>{
+    const turns=rr(3.2,4.2),off=rr(0,TAU),H0=8.2;
+    for(let i=0;i<XPER;i++){
+      const f=.06+.86*(i+rr(-.3,.3))/XPER,y=1+(H0-1.6)*Math.pow(f,.92),Rw=2.5*Math.pow(1-f,.95)+.28,a=off+f*turns*TAU;
+      const r=Rw*rr(.78,.9);
+      pos.set([t.x+Math.cos(a)*r*t.s,t.y+(y-Rw*.18)*t.s,t.z+Math.sin(a)*r*t.s],q*3);
+      const amber=R()<.22;col.set(amber?[1,.55,.2]:[1,.78,.48],q*3);
+      aT[q]=ti;aF[q]=f;aP[q]=R()*TAU;q++;
+    }
+    lightItems.push({type:'tree',i:ti,x:t.x,z:t.z,lit:false});
+  });
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('aCol',new T.BufferAttribute(col,3));
+  g.setAttribute('aT',new T.BufferAttribute(aT,1));g.setAttribute('aF',new T.BufferAttribute(aF,1));g.setAttribute('aP',new T.BufferAttribute(aP,1));
+  const m=new T.ShaderMaterial({uniforms:xU,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:`attribute vec3 aCol;attribute float aT,aF,aP;uniform float uTime,uScale;uniform float uLit[${XN}];varying vec3 vC;
+    void main(){float lt=uLit[int(aT+.5)];float on=clamp((uTime-lt)*1.4-aF*1.3,0.,1.);
+      float tw=.78+.22*sin(uTime*(1.3+fract(aP)*1.6)+aP*7.);
+      vec4 mv=modelViewMatrix*vec4(position,1.);vC=aCol*on*tw*(1.+2.5*exp(-(uTime-lt-aF)*4.)*step(lt,uTime));
+      gl_PointSize=on>0.?min(.34*uScale/max(.5,-mv.z),uScale*.03):0.;gl_Position=projectionMatrix*mv;}`,
+    fragmentShader:'uniform sampler2D uTex;varying vec3 vC;void main(){float a=texture2D(uTex,gl_PointCoord).r;gl_FragColor=vec4(vC*a*a*1.6,1.);}'});
+  const p=new T.Points(g,m);p.frustumCulled=false;p.renderOrder=4;scene.add(p);
+}
+// små gårder i liene, mørke vinduer som tennes
+const houses=[];
+{
+  const bodyCols=[[.42,.09,.07],[.62,.42,.16],[.8,.78,.72],[.42,.09,.07]];
+  const houseGeo=body=>{const pos=[],col=[],idx=[];
+  const quad=(a,b,c,d,cl)=>{const o=pos.length/3;[a,b,c,d].forEach(p=>{pos.push(...p);col.push(...cl);});idx.push(o,o+1,o+2,o,o+2,o+3);};
+  // enhetshus: 5 x 3 x 4 (x,y,z), saltak langs x, front mot +z
+  const sn=[.88,.92,1],dk=[.18,.14,.13],ch=[.3,.27,.27];
+  const B=(x,y,z)=>[x,y,z];
+  quad(B(-W2,-.6,D2),B(W2,-.6,D2),B(W2,HB,D2),B(-W2,HB,D2),body);quad(B(W2,-.6,-D2),B(-W2,-.6,-D2),B(-W2,HB,-D2),B(W2,HB,-D2),body);
+  quad(B(W2,-.6,D2),B(W2,-.6,-D2),B(W2,HB,-D2),B(W2,HB,D2),body);quad(B(-W2,-.6,-D2),B(-W2,-.6,D2),B(-W2,HB,D2),B(-W2,HB,-D2),body);
+  {const o=pos.length/3;[B(W2,HB,D2),B(W2,HB,-D2),B(W2,HR,0)].forEach(p=>{pos.push(...p);col.push(...body);});idx.push(o,o+1,o+2);}
+  {const o=pos.length/3;[B(-W2,HB,-D2),B(-W2,HB,D2),B(-W2,HR,0)].forEach(p=>{pos.push(...p);col.push(...body);});idx.push(o,o+1,o+2);}
+  quad(B(-W2-.3,HB-.25,D2+.35),B(W2+.3,HB-.25,D2+.35),B(W2+.3,HR+.08,0),B(-W2-.3,HR+.08,0),sn);
+  quad(B(W2+.3,HB-.25,-D2-.35),B(-W2-.3,HB-.25,-D2-.35),B(-W2-.3,HR+.08,0),B(W2+.3,HR+.08,0),sn);
+  quad(B(-.5,-.6,D2+.01),B(.5,-.6,D2+.01),B(.5,1.5,D2+.01),B(-.5,1.5,D2+.01),dk);
+  // pipe
+  const cx=-1.2,cz=-.6,cw=.32;quad(B(cx-cw,2.6,cz+cw),B(cx+cw,2.6,cz+cw),B(cx+cw,HR+.6,cz+cw),B(cx-cw,HR+.6,cz+cw),ch);quad(B(cx+cw,2.6,cz-cw),B(cx-cw,2.6,cz-cw),B(cx-cw,HR+.6,cz-cw),B(cx+cw,HR+.6,cz-cw),ch);
+  quad(B(cx+cw,2.6,cz+cw),B(cx+cw,2.6,cz-cw),B(cx+cw,HR+.6,cz-cw),B(cx+cw,HR+.6,cz+cw),ch);quad(B(cx-cw,2.6,cz-cw),B(cx-cw,2.6,cz+cw),B(cx-cw,HR+.6,cz+cw),B(cx-cw,HR+.6,cz-cw),ch);
+  quad(B(cx-cw,HR+.6,cz+cw),B(cx+cw,HR+.6,cz+cw),B(cx+cw,HR+.6,cz-cw),B(cx-cw,HR+.6,cz-cw),sn);
+  const hg=new T.BufferGeometry();hg.setAttribute('position',new T.Float32BufferAttribute(pos,3));hg.setAttribute('color',new T.Float32BufferAttribute(col,3));hg.setIndex(idx);hg.computeVertexNormals();return hg;};
+  const W2=2.5,D2=2,HB=2.8,HR=4.4;
+  let tries=0;
+  while(houses.length<8&&tries++<4000){
+    const a=R()*TAU,d=rr(38,80),x=Math.cos(a)*d,z=Math.sin(a)*d;
+    if(Math.hypot(x-LAKE.x,z-LAKE.z)<LAKE.r+10||Math.hypot(x-CAB.x,z-CAB.z)<20||Math.hypot(x,z-6)<25)continue;
+    if(Math.abs(x)<12&&z<0&&d<60)continue;
+    const sl=Math.max(Math.abs(H(x+3,z)-H(x-3,z)),Math.abs(H(x,z+3)-H(x,z-3)));if(sl>2.2)continue;
+    if(houses.some(h=>Math.hypot(h.x-x,h.z-z)<16))continue;
+    if(trees.some(t=>!t.far&&Math.hypot(t.x-x,t.z-z)<4.5*t.s+2))continue;
+    const yaw=Math.atan2(-x,-z+0);houses.push({x,z,y:Math.min(H(x-2,z),H(x+2,z),H(x,z-2),H(x,z+2)),yaw,ci:houses.length%4,s:rr(.8,1.1)});
+  }
+  const hMat=new T.MeshStandardMaterial({vertexColors:true,roughness:.85}),hms=bodyCols.map(c=>{const m=new T.InstancedMesh(houseGeo(c),hMat,houses.length);m.count=0;m.castShadow=true;m.receiveShadow=true;return m;});
+  const wg=new T.PlaneGeometry(.75,.75),wm=new T.MeshBasicMaterial({color:C(0xffffff)}),wins=new T.InstancedMesh(wg,wm,houses.length*4);
+  const dm=new T.Object3D(),wl=new T.Object3D();let wi=0;
+  houses.forEach((h,i)=>{dm.position.set(h.x,h.y,h.z);dm.rotation.set(0,h.yaw,0);dm.scale.setScalar(h.s);dm.updateMatrix();const hm=hms[h.ci];hm.setMatrixAt(hm.count++,dm.matrix);
+    h.win=[];[[-1.6,1.2,D2+.02,0],[1.6,1.2,D2+.02,0],[W2+.02,1.3,-.7,Math.PI/2],[W2+.02,1.3,.9,Math.PI/2]].forEach(([wx,wy,wz,ry])=>{
+      wl.position.set(wx,wy,wz);wl.rotation.set(0,ry,0);wl.updateMatrix();dm.updateMatrix();wl.matrix.premultiply(dm.matrix);wins.setMatrixAt(wi,wl.matrix);wins.setColorAt(wi,new T.Color(.03,.04,.07));h.win.push(wi++);});
+    circles.push({x:h.x,z:h.z,r:3.2*h.s});lightItems.push({type:'house',h,x:h.x,z:h.z,lit:false});});
+  wins.instanceColor.needsUpdate=true;scene.add(...hms,wins);
+  var winMesh=wins;
+}
+const litTime=new Map();
+function bellAt(x,z,g=1){if(!AU.ctx)return;ear&&ear.mute(.5);const f=quant(rnd(560,1180));bell(f,0,2.6,.035*g,panTo(x,z));bell(f*1.5,.12,2,.02*g,panTo(x,z));}
+function lightNext(){
+  head.getWorldDirection(gz);gz.negate();gz.y=0;gz.normalize();
+  let best=null,bs=1e9;
+  lightItems.forEach(it=>{if(it.lit)return;const dx=it.x-rig.position.x,dz=it.z-rig.position.z,d=Math.hypot(dx,dz),c=(dx*gz.x+dz*gz.z)/(d||1);
+    const sc=d*(1.6-c)*(it.type==='house'?.8:1);if(sc<bs){bs=sc;best=it;}});
+  if(!best)return;best.lit=true;
+  if(best.type==='tree'){xU.uLit.value[best.i]=U.uTime.value;bellAt(best.x,best.z);}
+  else{best.h.win.forEach((wi,k)=>litTime.set(wi,U.uTime.value+k*.35+Math.random()*.3));bellAt(best.x,best.z,.7);}
+  const n=lightItems.filter(i=>i.lit).length;if(n>=5)discover('lights');
+}
+function updLights(t){
+  if(!litTime.size)return;let ch=false;
+  litTime.forEach((t0,wi)=>{const a=clamp((t-t0)/1.2,0,1);if(t<t0)return;const fl=a<1?(Math.random()<.5?.4:1):1;
+    tmpC.setRGB(.03+.97*a*fl,.04+.66*a*fl,.07+.26*a*fl);winMesh.setColorAt(wi,tmpC);ch=true;if(a>=1)litTime.delete(wi);});
+  if(ch)winMesh.instanceColor.needsUpdate=true;
+}
+let warm=0;
+
+/* ---------- hologram: syng mot isen, så bygges nordlysreven opp av lys ---------- */
+const holo={build:0,o:null,mixer:null,u:{uTime:U.uTime,uBuild:{value:0},uBase:{value:0},uHeight:{value:4},uCol:{value:new T.Color(.4,1,.9)},uA:{value:0}},done:false,yaw:0};
+{
+  const ix=LAKE.x,iz=LAKE.z,iy=ground(ix,iz)+.02;
+  const ringU={uTime:U.uTime,uA:holo.u.uA,uCol:holo.u.uCol,uBuild:holo.u.uBuild};
+  const ringM=new T.ShaderMaterial({uniforms:ringU,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
+    vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`uniform float uTime,uA,uBuild;uniform vec3 uCol;varying vec2 vU;void main(){vec2 p=vU-.5;float r=length(p)*2.;
+      float ring=exp(-pow((r-.92)*30.,2.))+exp(-pow((r-fract(uTime*.35)*.9)*40.,2.))*.5*(1.-r);
+      float grid=(step(.96,fract(p.x*24.))+step(.96,fract(p.y*24.)))*(1.-smoothstep(.6,.95,r))*.18;
+      gl_FragColor=vec4(uCol*(ring+grid)*uA*(1.-step(1.,r)),1.);}`});
+  const ring=new T.Mesh(new T.PlaneGeometry(22,22).rotateX(-Math.PI/2),ringM);ring.position.set(ix,iy+.05,iz);ring.renderOrder=3;scene.add(ring);
+  const beamM=new T.ShaderMaterial({uniforms:ringU,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,
+    vertexShader:'varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader:`uniform float uTime,uA,uBuild;uniform vec3 uCol;varying vec2 vU;void main(){
+      float a=pow(1.-vU.y,2.)*(.5+.5*sin(vU.x*60.+uTime*3.))*(1.-smoothstep(.9,1.,uBuild));
+      gl_FragColor=vec4(uCol*a*uA*.07,1.);}`});
+  const beam=new T.Mesh(new T.CylinderGeometry(8,10,16,32,1,true),beamM);beam.position.set(ix,iy+8,iz);beam.renderOrder=3;scene.add(beam);
+  holo.ix=ix;holo.iz=iz;holo.iy=iy;
+  new T.GLTFLoader().load('assets/fox.glb',gl=>{
+    const o=T.SkeletonUtils.clone(gl.scene);const S0=FOXS*34;o.scale.setScalar(S0);o.position.set(ix,iy,iz);
+    const hm=new T.MeshBasicMaterial({skinning:true,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.FrontSide});hm.extensions={derivatives:true};
+    hm.onBeforeCompile=sh=>{Object.assign(sh.uniforms,holo.u);
+      sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vHP,vVN,vVV;')
+        .replace('#include <begin_vertex>','#ifndef USE_ENVMAP\n#include <beginnormal_vertex>\n#include <skinnormal_vertex>\n#endif\n#include <begin_vertex>')
+        .replace('#include <project_vertex>','#include <project_vertex>\nvHP=(modelMatrix*vec4(transformed,1.)).xyz;vVV=-mvPosition.xyz;\n#ifdef USE_SKINNING\nvVN=normalize(normalMatrix*objectNormal);\n#else\nvVN=vec3(0.,0.,1.);\n#endif');
+      sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vHP,vVN,vVV;uniform float uTime,uBuild,uBase,uHeight,uA;uniform vec3 uCol;')
+        .replace('#include <fog_fragment>',`float h=(vHP.y-uBase)/uHeight;if(h>uBuild)discard;
+          vec3 fn=normalize(cross(dFdx(vVV),dFdy(vVV)));float fres=pow(1.-abs(dot(fn,normalize(vVV))),2.);
+          float scan=.6+.4*sin(vHP.y*26.-uTime*5.);float band=exp(-pow((fract(h*.8-uTime*.3)-.5)*14.,2.));
+          float edge=exp(-pow((h-uBuild)*35.,2.))*(1.-step(.999,uBuild));
+          float flick=.88+.12*sin(uTime*41.)*sin(uTime*17.3);
+          vec3 c=uCol*((fres*1.1+.17)*scan*flick+band*.2)+vec3(.8,1.,1.)*edge*.8;
+          gl_FragColor=vec4(c*uA,1.);`);};
+    o.traverse(n=>{if(n.isMesh||n.isSkinnedMesh){n.material=hm;n.frustumCulled=false;n.castShadow=false;n.renderOrder=5;}});
+    const bb=new T.Box3().setFromObject(o);holo.u.uBase.value=bb.min.y;holo.u.uHeight.value=Math.max(1,bb.max.y-bb.min.y);
+    o.visible=false;scene.add(o);holo.o=o;holo.mixer=new T.AnimationMixer(o);
+    const sv=gl.animations.find(a=>a.name==='Survey');if(sv)holo.mixer.clipAction(sv).play();
+  },undefined,()=>{});
+}
+function updHolo(t,dt,voice){
+  const dx=holo.ix-rig.position.x,dz=holo.iz-rig.position.z,d=Math.hypot(dx,dz);
+  head.getWorldDirection(gz);gz.negate();const c=(dx*gz.x+dz*gz.z)/(d||1)/Math.max(.2,Math.hypot(gz.x,gz.z));
+  const aim=d<110&&c>.82;
+  if(aim&&voice>.15&&!holo.done){holo.build=Math.min(1,holo.build+dt*voice*.075);if(!holo.hinted&&holo.build>.03){holo.hinted=1;toast('✨ Noe våkner på isen …',3);}}
+  if(holo.build>=1&&!holo.done){holo.done=true;discover('holo');aurSurge(1.2);}
+  const tgt=holo.build>0?1:0;holo.u.uA.value+=(tgt*(.75+.25*Math.min(1,voice*2))-holo.u.uA.value)*Math.min(1,dt*2);
+  holo.u.uBuild.value+=(holo.build*1.02-holo.u.uBuild.value)*Math.min(1,dt*3);
+  holo.u.uCol.value.copy(hueCol(.085+.03*Math.sin(t*.37),.95,.6)); /* ildreven er gyllen: kontrast mot nordlyset */
+  if(holo.o){holo.o.visible=holo.build>0;if(holo.o.visible){holo.mixer.update(dt);
+    const want=Math.atan2(rig.position.x-holo.ix,rig.position.z-holo.iz)+1.15; /* på skrå: profilen syns */let dy=want-holo.yaw;dy=Math.atan2(Math.sin(dy),Math.cos(dy));holo.yaw+=dy*Math.min(1,dt*.6);holo.o.rotation.y=holo.yaw;}}
+}
 
 // litt liv fra start, så dalen ikke er tom
 paintLife(-10,-15,7,4);for(let k=0;k<9;k++){const a=rnd(0,TAU),d=rnd(1,6);spawnMush(-10+Math.cos(a)*d,-15+Math.sin(a)*d,hueCol(.48+rnd(-.04,.04),.7,.55),rnd(.12,.26));}
@@ -672,7 +818,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
   onTap(){if(!mic&&!micAsk&&!w.fake){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,
-  debug:{foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
+  debug:{holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
   update(t,dt){
     tNow=t;U.uTime.value=t;sky.position.copy(rig.position);
     // ---- lytt ----
@@ -687,6 +833,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
     handleEvents(S.events,t);
     singCool-=dt;
     const voice=Math.max(S.low,S.high);
+    warm+=dt*voice*.55;while(warm>=1){warm-=1;lightNext();}updLights(t);updHolo(t,dt,voice);
 
     // ---- nordlys ----
     if(S.high>.15){highRun+=dt;highAcc+=dt;}else highRun=Math.max(0,highRun-dt*2);

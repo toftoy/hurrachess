@@ -28,6 +28,8 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 | Blåsing/sss | vind i trærne, snøkast |
 | Stillhet | revene kommer nærmere og setter seg |
 | Melodi (flere toner) | dalen synger den tilbake (pentaton, FM-klokker) |
+| All sang og nynning (akkumulert «varme») | julelys tennes i granene (nedenfra og opp, nærmeste foran deg først) og vinduer tennes i 8 gårder i liene, med en liten klokke per lys |
+| Syng mens du ser mot isen | et gyllent hologram av ildreven (fox.glb ×34) bygges opp av skannelinjer på isen og snur seg mot deg |
 
 ## Lærdommer (three r128 / Safari)
 - `InstancedMesh.setColorAt` lager `instanceColor` med lengde `count*3`. Sett `mesh.count=0` **etter** at alle farger er initialisert, ellers blir bufferen tom og alt blir svart.
@@ -41,6 +43,9 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - Skyggekart: `autoUpdate=false`, oppdateres annenhver frame. Sopp kaster ikke skygge (for mange trekanter).
 - Adaptiv pixel ratio: senkes med .25 hvis snitt-frametid > 1/52 s, økes etter 8 s god ytelse. `?pr=1` låser.
 - Trekantbudsjett: ca. 470k ved start og 950k i VR etter full vekst (to øyne). Hold det der eller lavere.
+- Hologram av skinnet modell: `MeshBasicMaterial` har ikke `objectNormal` i r128 (bare med envmap), og normalene etter skinning var ubrukelige. Regn normalen i fragment-shaderen med `cross(dFdx(v),dFdy(v))` (`material.extensions={derivatives:true}`). Bruk additiv blending med kun FrontSide og lav styrke, ellers blir det en mettet hvit klatt. Varm farge gir kontrast mot det turkise nordlyset.
+- `setColorAt` multipliserer med vertex-fargene. Hus med snøtak trenger egen geometri per husfarge, ellers blir snøen rød.
+- Kommentarer i én-linjes kode: bruk `/* */`, aldri `//` midt på en linje.
 - MediaPipe: `detectForVideo` er synkron på hovedtråden. Kjør maks ~10 Hz og senk frekvensen hvis den er treg (`max(90, ms*7)` ms). WASM er 15 MB, så ikke vendor den.
 
 ## Estetikk (Tor: «livet gjør dalen styggere»)
