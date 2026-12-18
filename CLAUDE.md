@@ -71,6 +71,7 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - Mange små `Mesh`-er (gammel tare: 276 stk.) koster mer enn ett instansiert mesh med svai i shaderen.
 - `cabinKit()` slår sammen meshene som deler materiale (`mergeStatic`), ellers koster 8 hytter 200+ tegnekall. Saltaket er et ekstrudert prisme med snøprisme oppå og gavler i veggfargen.
 - Hyttevinduer: veggene med vindu bygges av fire biter rundt et hull (`wallHole`), kollisjonsboksen er fortsatt hel. Glasset er én ShaderMaterial med `gl_FrontFacing`: forsiden (utenfra) er varmt opplyst og nesten ugjennomsiktig, baksiden (innenfra) er nesten klar. Hvite karmer og sprosser. Inne dempes utelyset bare 40 % (hemi) og 60–75 % (måne), ellers er det svart ute når man ser ut. Glødesprites utenfor vinduene skjules når man er inne.
+- Lyd med retning (HRTF): `AU.at(x,y,z,{dest,roll,ref})` gir en inngang til en PannerNode som står fast i verden, og `auListener()` flytter lytteren etter hodet 20 ganger i sekundet med `setTargetAtTime` (bråe hopp har gitt knasing i WebKit). `AU.around(r,dy)` gir en kilde i tilfeldig retning. I nordlys.js returnerer `panTo(x,z,y)` et punkt i stedet for et tall, og `out()` tar begge. Skritt og vind er fortsatt vanlig stereo. `?hrtf=0` gir equalpower. Test: L/R-måling med ChannelSplitter (ugle til venstre gir L/R ca. 1,45 med HRTF).
 - MediaPipe: `detectForVideo` er synkron på hovedtråden. Kjør maks ~10 Hz og senk frekvensen hvis den er treg (`max(90, ms*7)` ms). WASM er 15 MB, så ikke vendor den.
 
 ## Estetikk (Tor: «livet gjør dalen styggere»)

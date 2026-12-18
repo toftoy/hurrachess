@@ -225,15 +225,15 @@ const LAYERS={
     const pad=c.createGain();pad.gain.value=.035;pad.connect(out);
     [220,330,495].forEach(fr=>{const o=c.createOscillator();o.type='sine';o.frequency.value=fr;o.connect(pad);o.start();});
     const lfo=c.createOscillator();lfo.frequency.value=.07;const lg=c.createGain();lg.gain.value=.03;lfo.connect(lg);lg.connect(pad.gain);lfo.start();
-    return{out,tick(t,dt){if(Math.random()<dt*.3)toneEnv(out,'sine',pick([880,1109,1319,1760]),pick([880,1109,1319]),2.4,.03);}};
+    return{out,tick(t,dt){if(Math.random()<dt*.3)toneEnv(AU.around(30,(Math.random()-.5)*30,out),'sine',pick([880,1109,1319,1760]),pick([880,1109,1319]),2.4,.03);}};
   },
   ocean(){
     const c=AU.ctx,out=c.createGain();out.gain.value=0;out.connect(AU.master);
     const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=230;const g=c.createGain();g.gain.value=.8;loopSrc(AU.brown).connect(f);f.connect(g);g.connect(out);
     let whale=rnd(8,16);
     return{out,tick(t,dt){
-      if(Math.random()<dt*1.1)toneEnv(out,'sine',rnd(300,500),rnd(800,1200),.14,.06);
-      whale-=dt;if(whale<0){whale=rnd(24,40);toneEnv(out,'sine',170,95,3.2,.2,1.4);setTimeout(()=>AU.ctx&&toneEnv(out,'sine',140,80,2.4,.15,1.2),1800);}
+      if(Math.random()<dt*1.1)toneEnv(AU.around(8,(Math.random()-.5)*6,out),'sine',rnd(300,500),rnd(800,1200),.14,.06);
+      whale-=dt;if(whale<0){whale=rnd(24,40);const wv=AU.around(60,-15,out);toneEnv(wv,'sine',170,95,3.2,.2,1.4);setTimeout(()=>AU.ctx&&toneEnv(wv,'sine',140,80,2.4,.15,1.2),1800);}
     }};
   },
   coaster(){
@@ -249,6 +249,31 @@ function auEnter(){
   const id=W.audio;if(!AU.layers[id])AU.layers[id]=(W.audioLayer||LAYERS[id])();
   AU.cur=AU.layers[id];AU.cur.out.gain.setTargetAtTime(1,AU.ctx.currentTime,.4);
 }
+
+/* lyd med retning: HRTF-pannere står fast i verden, lytteren følger hodet.
+   Lytteren oppdateres 20 ganger i sekundet med glatt overgang (eldre WebKit knaser ved bråe hopp). ?hrtf=0 gir vanlig stereo. */
+AU.hrtf=!/[?&]hrtf=0/.test(location.search);
+const _lq=new T.Quaternion(),_lu=new T.Vector3();let lisT=0;
+function auListener(dt,pos,fwd){
+  if(!AU.ctx)return;lisT-=dt;if(lisT>0)return;lisT=.05;
+  const L=AU.ctx.listener,t=AU.ctx.currentTime;head.getWorldQuaternion(_lq);_lu.set(0,1,0).applyQuaternion(_lq);
+  if(L.positionX){const s=(a,v)=>a.setTargetAtTime(v,t,.035);
+    s(L.positionX,pos.x);s(L.positionY,pos.y);s(L.positionZ,pos.z);s(L.forwardX,fwd.x);s(L.forwardY,fwd.y);s(L.forwardZ,fwd.z);s(L.upX,_lu.x);s(L.upY,_lu.y);s(L.upZ,_lu.z);}
+  else{L.setPosition(pos.x,pos.y,pos.z);L.setOrientation(fwd.x,fwd.y,fwd.z,_lu.x,_lu.y,_lu.z);}
+}
+/* kilde i en tilfeldig retning rundt lytteren (r meter unna, dy opp/ned) */
+AU.around=function(r,dy,dest){const a=Math.random()*TAU;return AU.at(hp.x+Math.sin(a)*r,hp.y+(dy||0),hp.z+Math.cos(a)*r,{dest});};
+/* inngang til en lydkilde i punktet (x,y,z). o.roll>0 gir avstandsdemping (ellers styrer verdenen volumet selv) */
+AU.at=function(x,y,z,o={}){
+  const c=AU.ctx,g=c.createGain();
+  if(!c.createPanner){g.connect(o.dest||AU.master);return g;}
+  const p=c.createPanner();p.panningModel=AU.hrtf?'HRTF':'equalpower';p.distanceModel='inverse';
+  p.refDistance=o.ref||6;p.rolloffFactor=o.roll||0;p.maxDistance=1e4;
+  if(p.positionX){p.positionX.value=x;p.positionY.value=y;p.positionZ.value=z;}else p.setPosition(x,y,z);
+  g.connect(p);p.connect(o.dest||AU.master);g.panner=p;return g;
+};
+AU.move=function(g,x,y,z){const p=g&&g.panner;if(!p)return;const t=AU.ctx.currentTime;
+  if(p.positionX){p.positionX.setTargetAtTime(x,t,.1);p.positionY.setTargetAtTime(y,t,.1);p.positionZ.setTargetAtTime(z,t,.1);}else p.setPosition(x,y,z);};
 
 /* ================= stjerner, partikler, knapper ================= */
 const STATE={speed:0};
@@ -790,7 +815,7 @@ function tick(dt){
   applyLook();
   W.update(tt,dt);move(dt);
   rig.updateMatrixWorld(true);W.scene.updateMatrixWorld(true);
-  head.getWorldPosition(hp);head.getWorldDirection(hd);hd.negate();
+  head.getWorldPosition(hp);head.getWorldDirection(hd);hd.negate();auListener(dt,hp,hd);
   W.orbObjs.forEach((o,i)=>{
     if(W.collected.has(i))return;
     o.userData.core.rotation.y+=dt*2;o.position.y=o.userData.base+Math.sin(tt*2+i)*.15;

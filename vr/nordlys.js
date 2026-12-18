@@ -570,9 +570,12 @@ function reverb(){
   rev={in:cv};return rev;
 }
 const hp=V3(),hd=V3(),hr=V3();
-function panTo(x,z){head.getWorldPosition(hp);hr.set(1,0,0).applyQuaternion(head.getWorldQuaternion(new T.Quaternion()));const dx=x-hp.x,dz=z-hp.z,l=Math.hypot(dx,dz)||1;return clamp((dx*hr.x+dz*hr.z)/l,-1,1);}
+/* med HRTF blir «pan» et punkt i verden (lydkilden står fast mens du snur hodet), ellers et tall -1..1 */
+function panTo(x,z,y){if(AU.hrtf&&AU.ctx&&AU.ctx.createPanner)return{x,y:y===undefined?H(x,z)+1.4:y,z};return panL(x,z);}
+function panL(x,z){head.getWorldPosition(hp);hr.set(1,0,0).applyQuaternion(head.getWorldQuaternion(new T.Quaternion()));const dx=x-hp.x,dz=z-hp.z,l=Math.hypot(dx,dz)||1;return clamp((dx*hr.x+dz*hr.z)/l,-1,1);}
 function out(pan,wet=.5){
-  const c=AU.ctx,g=c.createGain();let o=g;
+  const c=AU.ctx;if(pan&&typeof pan==='object'){const g=AU.at(pan.x,pan.y,pan.z);if(wet>0&&reverb()){const s=c.createGain();s.gain.value=wet;g.connect(s);s.connect(rev.in);}return g;}
+  const g=c.createGain();let o=g;
   if(c.createStereoPanner){const p=c.createStereoPanner();p.pan.value=pan;g.connect(p);o=p;}
   o.connect(AU.master);if(wet>0&&reverb()){const s=c.createGain();s.gain.value=wet;o.connect(s);s.connect(rev.in);}
   return g;
@@ -599,7 +602,7 @@ function echoClap(){
   });
 }
 function owlCall(){
-  if(!AU.ctx)return;const pan=panTo(owl.position.x,owl.position.z);
+  if(!AU.ctx)return;const pan=panTo(owl.position.x,owl.position.z,owl.position.y+.4);
   if(SND.owl){ear&&ear.mute(4.6);playS('owl',(Math.random()<.5?0:4.6),4.3,.55,pan,rnd(.97,1.03),.75);owlLast=U.uTime.value;return;}
   ear&&ear.mute(2.4);const c=AU.ctx;
   [[.55,410,370],[1.1,395,350]].forEach(([w,f0,f1])=>{const t=c.currentTime+w,o=c.createOscillator(),g=c.createGain(),lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=900;
@@ -649,7 +652,7 @@ function layer(){
   const s2=c.createBufferSource();s2.buffer=AU.white;s2.loop=true;s2.start();s2.connect(hf);hf.connect(hg);hg.connect(o);
   let crack=0,gW=null,gG=null,gF=null;
   return{out:o,tick(t,dt){
-    if(!gW&&SND.wind)gW=loopS('wind',o);if(!gG&&SND.gust)gG=loopS('gust',o,1800);if(!gF&&SND.fire)gF=loopS('fire',o,2200);
+    if(!gW&&SND.wind)gW=loopS('wind',o);if(!gG&&SND.gust)gG=loopS('gust',o,1800);if(!gF&&SND.fire){cab.g.updateMatrixWorld(true);const fp=cab.fireGlow.getWorldPosition(V3());gF=loopS('fire',AU.at(fp.x,fp.y,fp.z,{dest:o}),2200);}
     const w=U.uWind.value,ind=indoor;
     wf.frequency.value=(380+900*w)*(1-.6*ind);wg.gain.value=(.28+.5*w+.06*Math.sin(t*.13))*(1-.6*ind);hg.gain.value=.08*w*(1-ind);
     const dc=Math.hypot(rig.position.x-CAB.x,rig.position.z-CAB.z);crack-=dt;
@@ -971,7 +974,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
   onTap(){if(!mic&&!micAsk&&!w.fake){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,
-  debug:{SND,sfx:{owl:()=>owlCall(),howl:()=>howl(CAB.x,CAB.z),ice:()=>{iceT=0;iceTick(0);},bark:()=>playS('foxbark',0,1.25,.3,0,1,.6)},fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
+  debug:{SND,owl,sfx:{owl:()=>owlCall(),howl:()=>howl(CAB.x,CAB.z),ice:()=>{iceT=0;iceTick(0);},bark:()=>playS('foxbark',0,1.25,.3,0,1,.6)},fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
   update(t,dt){
     tNow=t;U.uTime.value=t;sky.position.copy(rig.position);
     // ---- lytt ----
