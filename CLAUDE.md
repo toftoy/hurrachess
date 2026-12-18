@@ -34,6 +34,7 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - I r128 får fragment-shaderen bare `USE_COLOR` (ikke `USE_INSTANCING_COLOR`) når instanceColor brukes. Bruk `#ifdef USE_COLOR` i fragment-injeksjoner.
 - `patch` er reservert ord i GLSL ES 3 (feiler i WebGL2). Unngå.
 - Polar terrengmesh: sjekk vindingsrekkefølgen. Feil retning = usynlig terreng ovenfra.
+- iOS-lyd (Tor fikk ikke lyd første gang): (1) `navigator.audioSession.type` = `playback` ved oppstart og `play-and-record` før `getUserMedia`, ellers demper stillemodus-bryteren alt. (2) Mikrofon-spørsmålet setter AudioContext på pause: `onstatechange` og alle trykk kaller `resume()`. (3) Analyser-noden må kobles via stum gain til `destination`, ellers kan Safari gi bare nuller. (4) Menyen viser `lyd <state> <rate>k · mic <nivå>%` for feilsøking. Står mic på 0.0 % gis det et varsel etter 4 s.
 - Mikrofon kan bare startes etter brukertrykk på iOS: verdenen bruker `W.onStart()` (kalles fra Start-knappen), ikke `onEnter`.
 - Lyd appen selv spiller (ekko, klokker) må ikke trigge øret: kall `ear.mute(sek)`, som fryser tilstand i stedet for å nullstille den.
 - Bloom: terskel .68 og mørk snø. Lys snø + hemi > .5 blåser ut alt.
@@ -50,5 +51,5 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - `window.__vr` har testkroker: `enter(i)`, `getW()`, `pause(b)`, `step(n,dt)`, `sim(sek,dt)`, `setYaw/setPitch`, `setVR`, `hands`. `W.fake={low,high,loud,pitch01,clap}` simulerer øret. `W.debug` gir tilgang til interne objekter.
 - SwiftShader-fps sier ingenting om iPhone. Mål på ekte telefon: det finnes en fps-/PR-visning i HUD-en og ms-visning på håndknappen.
 
-## Blokkert nettverk
-polyhaven.com, kenney.nl, quaternius.com, freesound.org og cdn.jsdelivr.net er blokkert i sky-containeren. npm-registeret, raw.githubusercontent.com og storage.googleapis.com virker. Derfor er alt foreløpig prosedyralt, bortsett fra reven.
+## Nettverk i sky-containeren
+cdn.jsdelivr.net er blokkert (MediaPipe testes med `?mp=` mot en lokal kopi fra npm). Poly Haven (polyhaven.com, dl.polyhaven.org), Kenney, Quaternius og Freesound er åpnet fra 18.12.2026. Freesound krever innlogging eller API-nøkkel for nedlasting. npm, raw.githubusercontent.com og storage.googleapis.com virker. GitHub Pages-API og github.io er ikke tilgjengelige, så publisering kan ikke verifiseres herfra.

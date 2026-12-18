@@ -600,18 +600,27 @@ function layer(){
 }
 
 /* ---------- mikrofon og øre ---------- */
-let mic=null,ear=null;const zero={lvl:0,loud:0,low:0,high:0,blow:0,pitch01:.5,voiced:false,active:false,silent:0,voicedTime:0,events:[]};
+let mic=null,ear=null,micAsk=false;const zero={lvl:0,loud:0,low:0,high:0,blow:0,pitch01:.5,voiced:false,active:false,silent:0,voicedTime:0,events:[]};
 let S=zero;const fakeQ=[];
 let auReady=false;
 function startMic(){
-  if(mic)return;
-  if(!AU.ctx||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){X.say('Ingen mikrofon her. Trykk på skjermen for å klappe.',8000);return;}
+  if(mic||micAsk)return;
+  if(!AU.ctx)return; // låses opp av Start-trykket (onStart); ikke mas før det
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){X.say('Ingen mikrofon her. Trykk på skjermen for å klappe.',8000);return;}
+  // iOS: play-and-record holder lyden i gang mens mikrofonen er på, og ignorerer stillemodus-bryteren
+  try{if(navigator.audioSession)navigator.audioSession.type='play-and-record';}catch(e){}
+  micAsk=true;
   navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}).then(st=>{
-    const src=AU.ctx.createMediaStreamSource(st),an=AU.ctx.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;src.connect(an);
-    mic={st,an,buf:new Float32Array(2048)};ear=Ear.make(AU.ctx.sampleRate);X.say('Mikrofonen er på. Dalen lytter.',6000);
-  }).catch(()=>X.say('Fikk ikke mikrofon. Trykk på skjermen for å klappe.',9000));
+    micAsk=false;const c=AU.ctx;
+    const src=c.createMediaStreamSource(st),an=c.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;src.connect(an);
+    // Safari prosesserer bare noder som henger på destination: koble til via stum gain
+    const z=c.createGain();z.gain.value=0;an.connect(z);z.connect(c.destination);
+    mic={st,an,z,src,buf:new Float32Array(2048),zeroT:0,warned:false};ear=Ear.make(c.sampleRate);
+    if(c.state!=='running')c.resume().catch(()=>{});
+    X.say('Mikrofonen er på. Dalen lytter.',6000);
+  }).catch(e=>{micAsk=false;X.say('Fikk ikke mikrofon ('+(e&&e.name||'feil')+'). Sjekk Innstillinger › Safari › Mikrofon. Trykk på skjermen for å klappe.',10000);});
 }
-function stopMic(){if(mic){mic.st.getTracks().forEach(t=>t.stop());mic=null;ear=null;}}
+function stopMic(){if(mic){mic.st.getTracks().forEach(t=>t.stop());try{mic.src.disconnect();mic.z.disconnect();}catch(e){}mic=null;ear=null;}AU.micLevel=-1;}
 
 /* ---------- tilstand ---------- */
 const aur={e:.32,hue:0,wave:0,cor:0,surge:-1,surgeA:0};
@@ -663,7 +672,12 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
     tNow=t;U.uTime.value=t;sky.position.copy(rig.position);
     // ---- lytt ----
     if(w.fake){S=Object.assign({},zero,w.fake,{events:fakeQ.splice(0)});S.silent=(w._fs=(S.low+S.high+S.blow>.05?0:(w._fs||0)+dt));}
-    else if(mic&&ear){mic.an.getFloatTimeDomainData(mic.buf);S=ear.process(mic.buf,dt);if(fakeQ.length)S.events=S.events.concat(fakeQ.splice(0));}
+    else if(mic&&ear){mic.an.getFloatTimeDomainData(mic.buf);
+      let pk=0;for(let i=0;i<2048;i+=8){const a=Math.abs(mic.buf[i]);if(a>pk)pk=a;}AU.micLevel=pk;
+      mic.zeroT=pk===0?mic.zeroT+dt:0;
+      if(mic.zeroT>4&&!mic.warned){mic.warned=true;if(AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});X.say('Mikrofonen gir ingen lyd. Trykk på skjermen én gang.',8000);}
+      if(mic.zeroT>12&&mic.warned!==2){mic.warned=2;const tr=mic.st.getAudioTracks()[0];X.say('Fortsatt stille fra mikrofonen ('+(tr?tr.readyState:'?')+', lyd: '+AU.ctx.state+'). Last siden på nytt.',10000);}
+      S=ear.process(mic.buf,dt);if(fakeQ.length)S.events=S.events.concat(fakeQ.splice(0));}
     else{S=Object.assign({},zero,{events:fakeQ.splice(0),silent:(w._fs=(w._fs||0)+dt)});}
     handleEvents(S.events,t);
     singCool-=dt;
