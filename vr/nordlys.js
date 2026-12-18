@@ -131,7 +131,7 @@ void main(){
   vec3 p=vec3(sin(th)*r,uY0+v*uH*(.75+.5*sin(u*3.3+uPh*1.7))+sin(u*4.+uTime*.15+uPh)*(14.+uWave*18.)+sin(u*1.7+uPh)*30.,-cos(th)*r)+cameraPosition;
   vUV=aUV;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`;
-const aurFS=`uniform sampler2D uNoise;uniform vec3 uC1,uC2,uC3;uniform float uE,uTime,uSurge,uSurgeA,uPh;varying vec2 vUV;
+const aurFS=`uniform sampler2D uNoise;uniform vec3 uC1,uC2,uC3;uniform float uE,uTime,uSurge,uSurgeA,uPh,uRed,uYel,uPink;uniform vec4 uRip[6];uniform vec3 uRipC[6];varying vec2 vUV;
 void main(){
   float u=vUV.x,v=vUV.y;
   float r1=texture2D(uNoise,vec2(u*2.3+uTime*.004+uPh,.13)).r;
@@ -143,18 +143,27 @@ void main(){
   float lower=exp(-v*14.);
   vec3 col=mix(uC1,uC2,smoothstep(.04,.4,v));col=mix(col,uC3,smoothstep(.38,.95,v));
   col+=vec3(.5,.6,.2)*lower*.5;
+  col=mix(col,vec3(.95,.1,.3),smoothstep(.4,.9,v)*uRed);          // mørk vokal: rød topp
+  col=mix(col,vec3(.8,1.,.25),smoothstep(.4,.0,v)*uYel*.85);       // lys vokal: gulgrønn underkant
+  col=mix(col,vec3(1.,.32,.78),uPink*.8);                           // plystring: rosa
   float edge=smoothstep(0.,.14,u)*smoothstep(1.,.86,u);
   float surge=exp(-pow((u-uSurge)*6.,2.))*uSurgeA;
-  vec3 c=col*prof*rays*edge*pat*(uE+surge*1.2);
+  vec3 rc=vec3(0.);
+  for(int i=0;i<6;i++){float age=uTime-uRip[i].y;if(age<0.||age>2.6)continue;
+    float d=abs(u-uRip[i].x)-age*.2;rc+=uRipC[i]*exp(-d*d*1800.)*exp(-age*1.6)*uRip[i].w*.75;}
+  vec3 c=col*prof*rays*edge*pat*(uE+surge*1.2)+rc*prof*(.4+rays)*edge*1.5;
   gl_FragColor=vec4(1.-exp(-c*1.25),1.);
 }`;
 const curtains=[];
+const AURX={uRed:{value:0},uYel:{value:0},uPink:{value:0},uRip:{value:[0,1,2,3,4,5].map(()=>new T.Vector4(0,-99,0,0))},uRipC:{value:[0,1,2,3,4,5].map(()=>new T.Color())}};
+let ripI=0,ripHue=0;const RIPPAL=[[1,.3,.75],[1,.75,.2],[.6,.35,1],[1,.25,.25],[.3,.9,1],[.6,1,.3]];
+function addRipple(str){const r=AURX.uRip.value[ripI];r.set(rnd(.2,.8),U.uTime.value,0,clamp(.5+str*.6,.5,1.1));AURX.uRipC.value[ripI].setRGB(...RIPPAL[ripHue%RIPPAL.length]);ripI=(ripI+1)%6;ripHue++;}
 function curtain(o){
   const N=220,M=5,uv=new Float32Array((N+1)*(M+1)*2),idx=[];
   for(let j=0;j<=M;j++)for(let i=0;i<=N;i++){const k=(j*(N+1)+i)*2;uv[k]=i/N;uv[k+1]=j/M;if(i<N&&j<M){const a=j*(N+1)+i,b=a+1,c=a+N+1,d=c+1;idx.push(a,b,c,b,d,c);}}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(new Float32Array((N+1)*(M+1)*3),3));g.setAttribute('aUV',new T.BufferAttribute(uv,2));g.setIndex(idx);
   const u={uTime:U.uTime,uNoise:U.uNoise,uE:{value:.3},uWave:{value:0},uPh:{value:o.ph},uR:{value:o.r},uSpan:{value:o.span},uTh0:{value:o.th},uY0:{value:o.y},uH:{value:o.h},
-    uC1:{value:new T.Color()},uC2:{value:new T.Color()},uC3:{value:new T.Color()},uSurge:{value:-1},uSurgeA:{value:0}};
+    uC1:{value:new T.Color()},uC2:{value:new T.Color()},uC3:{value:new T.Color()},uSurge:{value:-1},uSurgeA:{value:0}};Object.assign(u,AURX);
   const m=new T.Mesh(g,new T.ShaderMaterial({uniforms:u,vertexShader:aurVS,fragmentShader:aurFS,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide,fog:false}));
   m.frustumCulled=false;m.renderOrder=5;scene.add(m);curtains.push({m,u,gain:o.gain,ph:o.ph});
 }
@@ -610,7 +619,7 @@ function layer(){
 }
 
 /* ---------- mikrofon og øre ---------- */
-let mic=null,ear=null,micAsk=false;const zero={lvl:0,loud:0,low:0,high:0,blow:0,pitch01:.5,voiced:false,active:false,silent:0,voicedTime:0,events:[]};
+let mic=null,ear=null,micAsk=false;const zero={lvl:0,loud:0,low:0,high:0,blow:0,pitch01:.5,voiced:false,active:false,silent:0,voicedTime:0,events:[],bright:.5,whistle:0};
 let S=zero;const fakeQ=[];
 let auReady=false;
 function startMic(){
@@ -649,7 +658,10 @@ const DISC=[
   {id:'lights',icon:'🎄',text:'Det tennes lys i dalen',hint:'Syng videre, så tennes lysene'},
   {id:'holo',icon:'✨',text:'Nordlysreven står fram av lys',hint:'Syng mot det islagte vannet'},
   {id:'herd',icon:'🦌',text:'Reinflokken lytter til deg',hint:'Syng lyst for flokken i glenna'},
-  {id:'husky',icon:'🐕',text:'Hunden hyler med deg',hint:'Gå til hytta og syng for hunden'}
+  {id:'husky',icon:'🐕',text:'Hunden hyler med deg',hint:'Gå til hytta og syng for hunden'},
+  {id:'whistle',icon:'🌸',text:'Rosa nordlys: du plystret',hint:'Plystre mot himmelen'},
+  {id:'vowel',icon:'🎨',text:'Fargene følger vokalene',hint:'Syng «ooo», så «iii»'},
+  {id:'clicks',icon:'💥',text:'Nordlyset gnistrer',hint:'Smatt eller klikk med tunga, raskt'}
 ];
 const hueCol=(h,s,l)=>new T.Color().setHSL(((h%1)+1)%1,s,l);
 
@@ -742,7 +754,7 @@ function updLights(t){
     tmpC.setRGB(.03+.97*a*fl,.04+.66*a*fl,.07+.26*a*fl);winMesh.setColorAt(wi,tmpC);ch=true;if(a>=1)litTime.delete(wi);});
   if(ch)winMesh.instanceColor.needsUpdate=true;
 }
-let warm=0;
+let warm=0,clickN=0,clickLast=-9;
 
 /* ---------- hologram: syng mot isen, så bygges nordlysreven opp av lys ---------- */
 const holo={build:0,o:null,mixer:null,u:{uTime:U.uTime,uBuild:{value:0},uBase:{value:0},uHeight:{value:4},uCol:{value:new T.Color(.4,1,.9)},uA:{value:0}},done:false,yaw:0};
@@ -895,6 +907,8 @@ function handleEvents(evs,t){
       mU.uMG.value=3;aurSurge(.5);
       for(let i=0;i<WN;i++){const dx=wisp.pos[i*3]-rig.position.x,dz=wisp.pos[i*3+2]-rig.position.z,d=Math.hypot(dx,dz)||1;if(d<25){wv[i*3]+=dx/d*7;wv[i*3+1]+=3;wv[i*3+2]+=dz/d*7;}}
       foxes.forEach(f=>{if(Math.hypot(f.x-rig.position.x,f.z-rig.position.z)<45){f.state='flee';f.timer=7;const dx=f.x-rig.position.x,dz=f.z-rig.position.z,d=Math.hypot(dx,dz)||1;f.tx=f.x+dx/d*30;f.tz=f.z+dz/d*30;}});
+    }else if(e.type==='click'){
+      addRipple(e.strength);aur.e=Math.max(aur.e,.45);clickN=t-clickLast<1.5?clickN+1:1;clickLast=t;if(clickN>=5)discover('clicks');
     }else if(e.type==='phrase'){
       if(!e.low&&e.dur>.35&&singCool<=0){const d=skySing(e.notes);singCool=d+1.5;setTimeout(()=>discover('song'),400);}
       else if(e.low&&e.dur>.15&&e.dur<.9&&t-owlLast>5){owlCall();owlLook=2.5;setTimeout(()=>discover('owl'),900);}
@@ -910,7 +924,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
   onTap(){if(!mic&&!micAsk&&!w.fake){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,
-  debug:{herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
+  debug:{fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
   update(t,dt){
     tNow=t;U.uTime.value=t;sky.position.copy(rig.position);
     // ---- lytt ----
@@ -936,6 +950,14 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
     aur.surge+=dt*.35;aur.surgeA*=1-dt*.4;
     aur.cor+=((highRun>3.5?1:0)-aur.cor)*Math.min(1,dt*(highRun>3.5?.6:.12));
     if(highAcc>1.5)discover('aurora');if(aur.cor>.6)discover('corona');
+    // vokalfarge og plystring
+    const singV=S.voiced&&voice>.12&&!(S.whistle>.3);
+    const redT=singV?clamp((.4-S.bright)/.3,0,1):0,yelT=singV?clamp((S.bright-.55)/.3,0,1):0;
+    AURX.uRed.value+=(redT-AURX.uRed.value)*Math.min(1,dt*(redT>AURX.uRed.value?1.2:.15));
+    AURX.uYel.value+=(yelT-AURX.uYel.value)*Math.min(1,dt*(yelT>AURX.uYel.value?1.2:.15));
+    AURX.uPink.value+=(S.whistle-AURX.uPink.value)*Math.min(1,dt*(S.whistle>AURX.uPink.value?1.5:.2));
+    if(S.whistle>.3){aur.wave=Math.min(1.6,aur.wave+dt*1.2);if(Math.random()<dt*3)aurSurge(.6);}
+    if(AURX.uPink.value>.6)discover('whistle');if(AURX.uRed.value>.6||AURX.uYel.value>.6)discover('vowel');
     const h0=.36+aur.hue*.35,c1=hueCol(h0,.85,.5),c2=hueCol(h0+.06+aur.hue*.3,.75,.42),c3=hueCol(.8+aur.hue*.25,.7,.42);
     curtains.forEach((c,i)=>{c.u.uE.value=aur.e*c.gain*(1+.15*Math.sin(t*.4+c.ph));c.u.uWave.value=aur.wave;c.u.uC1.value.copy(c1);c.u.uC2.value.copy(c2);c.u.uC3.value.copy(c3);
       c.u.uSurge.value=((aur.surge+i*.13)%1.6)-.2;c.u.uSurgeA.value=aur.surgeA;});

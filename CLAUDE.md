@@ -34,6 +34,9 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 | All sang og nynning (akkumulert «varme») | julelys tennes i granene (nedenfra og opp, nærmeste foran deg først) og vinduer tennes i 8 gårder i liene, med en liten klokke per lys |
 | Syng lyst nær glenna | reinflokken (2 bukker, 3 simler) slutter å beite og snur seg mot deg. Klapp får dem til å galoppere bort |
 | Syng nær huskyen | huskyen ved hytta følger deg når du kommer nær, og hyler med når du synger (syntetisert hyl) |
+| Vokal «ooo» / «iii» (spektral lyshet) | «ooo» gir rød topp på nordlyset, «iii» gir gulgrønn underkant |
+| Plystring (ren tone > 800 Hz) | nordlyset blir rosa/lilla |
+| Smatting/tungeklikk (raske serier) | fargede gnister ruller sidelengs gjennom gardinene (6 ringbuffer-krusninger) |
 | Syng mens du ser mot isen | et gyllent hologram av ildreven (fox.glb ×34) bygges opp av skannelinjer på isen og snur seg mot deg |
 
 ## Lærdommer (three r128 / Safari)
@@ -54,6 +57,8 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - Skinnede modeller (Quaternius): `Box3.setFromObject` måler geometrien, men skjelettet har egen skala (ca. 1/100). Mål høyden med `SkinnedMesh.boneTransform` på et utvalg punkter (`sizeTo()` i nordlys.js).
 - Google Drive-nedlastinger (Quaternius) krever både drive.google.com og drive.usercontent.google.com, og populære filer gir «Quota exceeded». Se etter CC0-kopier på npm først.
 - Kommentarer i én-linjes kode: bruk `/* */`, aldri `//` midt på en linje.
+- Klapp kontra klikk (ear.js): en transient venter .42 s. Kommer en ny innen .5 s, er det en serie og alle blir `click`. Ellers blir den `clap`. Ekkoet kommer derfor ca. .4 s etter klappet. Kort energi = maks av 256-prøvers vinduer over de siste 1024, og `lastTick` settes til onset-tid, ellers telles raske klikk for lite.
+- Falsk mikrofon i headless Chromium (`mic.js`) gir nivå 0 i dette oppsettet (også på eldre versjoner). Stol på `ear.test.js` og `W.fake`.
 - MediaPipe: `detectForVideo` er synkron på hovedtråden. Kjør maks ~10 Hz og senk frekvensen hvis den er treg (`max(90, ms*7)` ms). WASM er 15 MB, så ikke vendor den.
 
 ## Estetikk (Tor: «livet gjør dalen styggere»)

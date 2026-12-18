@@ -50,6 +50,14 @@ for(const f of [520,700,1200,1900,2400]){const lo=avg(sine(f),2,'low'),hi=avg(si
 
 {const lo=avg(sine(110,.05),2,'low');check('ren sinus 110 Hz -> lav',lo>.45,lo.toFixed(2));}
 {const quiet=t=>hum(150)(t)*.15;const lo=avg(quiet,2,'low');check('svak nynning (-16 dB) -> lav',lo>.35,lo.toFixed(2));}
+// nye lydtyper: plystring, vokalfarge og smatting
+{const w=avg(sine(1500,.08),2,'whistle'),hi=avg(sine(1500,.08),2,'high');const r=run(sine(1500,.08),2);check('plystring 1500 Hz -> whistle',w>.5&&!r.events.some(e=>e.type==='clap'||e.type==='click'),`whistle=${w.toFixed(2)} high=${hi.toFixed(2)}`);}
+{const w=avg(hum(220),2,'whistle'),w2=avg(t=>hum(520)(t),2,'whistle');check('sang er ikke plystring',w<.05&&w2<.05,`${w.toFixed(2)} ${w2.toFixed(2)}`);}
+const vowel=(f,form)=>t=>{const ph=2*Math.PI*f*t;let s=0;for(let h=1;h<=24;h++){const fh=f*h;if(fh>4000)break;const g=Math.exp(-Math.pow((fh-form[0])/180,2))+.8*Math.exp(-Math.pow((fh-form[1])/260,2))+.05;s+=Math.sin(ph*h+h)*g/Math.sqrt(h);}return .06*s;};
+{const u=avg(vowel(160,[300,800]),2,'bright'),i=avg(vowel(160,[280,2300]),2,'bright');check('vokal: «iii» lysere enn «ooo»',i-u>.3,`ooo=${u.toFixed(2)} iii=${i.toFixed(2)}`);}
+const clickAt=times=>t=>{let s=0;for(const c of times){const d=t-c;if(d>=0&&d<.06)s+=noise()*.35*Math.exp(-d/.004);}return s;};
+{const ts=[0,1,2,3,4,5,6,7].map(k=>.4+k*.19);const r=run(clickAt(ts),2.4);const nc=r.events.filter(e=>e.type==='click').length,ncl=r.events.filter(e=>e.type==='clap').length;check('smatting (8 klikk) -> klikk, ikke klapp',nc>=6&&ncl===0,`click=${nc} clap=${ncl}`);}
+{const r=run(clapAt([.5]),1.4);check('ett klapp -> clap (ikke click)',r.events.filter(e=>e.type==='clap').length===1&&!r.events.some(e=>e.type==='click'),r.events.map(e=>e.type).join(','));}
 {const ear=Ear.make(SR),buf=new Float32Array(N);for(let i=0;i<N;i++)buf[i]=hum(130)(i/SR);const t0=process.hrtime.bigint();for(let i=0;i<600;i++)ear.process(buf,1/60);const ms=Number(process.hrtime.bigint()-t0)/1e6/600;check('tid per bilde < 1.5 ms',ms<1.5,ms.toFixed(3)+' ms');}
 {// mute fryser tilstanden
  const ear=Ear.make(SR),ring=new Float32Array(N);let st;for(let i=0;i<120;i++){for(let k=0;k<HOP;k++){ring.copyWithin(0,1);ring[N-1]=hum(130)((i*HOP+k)/SR);}st=ear.process(ring,HOP/SR);}
