@@ -30,6 +30,10 @@ body.vr #ui{opacity:0}
 body.vr #ui>*{pointer-events:none}
 body.vr.showui #ui{opacity:1}
 body.vr.showui #ui>*{pointer-events:auto}
+body.hideui #ui{opacity:0}
+body.hideui #ui>*{pointer-events:none}
+body.hideui.showui #ui{opacity:1}
+body.hideui.showui #ui>*{pointer-events:auto}
 .top{display:flex;flex-direction:column;gap:8px}
 .title{display:flex;gap:10px;align-items:center;flex-wrap:wrap;text-shadow:0 1px 6px #000}
 .title b{font-size:18px}
@@ -68,6 +72,7 @@ button.on,button:active{background:rgba(110,231,255,.28);border-color:var(--acc)
       <button id="bSnd">🔊 Lyd</button>
       <button id="bHand">✋ Hånd (beta)</button>
       <button id="bCenter" hidden>⟲ Sentrer</button>
+      <button id="bHide">🙈 Skjul meny</button>
     </div>
   </div>
 </div>
@@ -724,7 +729,7 @@ canvas.addEventListener('pointermove',e=>{
 });
 canvas.addEventListener('pointerup',()=>{
   if(drag&&drag.moved<8&&W&&W.onTap)W.onTap();
-  if(drag&&drag.moved<8&&vr){document.body.classList.add('showui');clearTimeout(uiTimer);uiTimer=setTimeout(()=>document.body.classList.remove('showui'),3500);}
+  if(drag&&drag.moved<8&&(vr||document.body.classList.contains('hideui'))){document.body.classList.add('showui');clearTimeout(uiTimer);uiTimer=setTimeout(()=>document.body.classList.remove('showui'),3500);}
   drag=null;
 });
 canvas.addEventListener('pointercancel',()=>{drag=null;});
@@ -783,6 +788,8 @@ $('bVR').addEventListener('click',()=>{auInit();setVR(!vr);});
 $('bGyro').addEventListener('click',()=>{auInit();toggleGyro();});
 $('bGo').addEventListener('click',toggleWalk);
 $('bCenter').addEventListener('click',recenter);
+/* skjul menyen utenfor VR: et trykk på skjermen viser den i 3,5 s, og da kan den slås på igjen */
+$('bHide').addEventListener('click',()=>{const on=!document.body.classList.contains('hideui');document.body.classList.toggle('hideui',on);document.body.classList.remove('showui');$('bHide').textContent=on?'👁 Vis meny':'🙈 Skjul meny';if(on)toast('Trykk på skjermen for menyen',3);});
 $('bSnd').addEventListener('click',()=>{auInit();AU.on=!AU.on;if(AU.master)AU.master.gain.value=AU.on?.9:0;$('bSnd').textContent=AU.on?'🔊 Lyd':'🔇 Lyd';});
 $('kRange').addEventListener('input',e=>{const m=+e.target.value;postMat.uniforms.k.value.set(.15*m,.10*m);});
 // iOS viser ett tillatelsesvindu om gangen: spør om bevegelse først, deretter mikrofon
