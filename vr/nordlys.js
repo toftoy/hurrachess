@@ -359,6 +359,7 @@ function rockGeo(sd){seed=sd;const g=mergeV(new T.IcosahedronGeometry(1,2)),p=g.
 /* ---------- hytta ---------- */
 const kit=cabinKit();
 const cab=kit.cabin(scene,1,CAB.x,CABY,CAB.z,Math.atan2(-(CAB.x-0),-(CAB.z-6)),0x8a2b22);
+kit.props(cab);
 cab.g.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;}});
 const cabFire=new T.PointLight(C(0xff9a4a),0,7,2);scene.add(cabFire);
 const cabLight=new T.PointLight(C(0xffb060),0,12,1.6);scene.add(cabLight);

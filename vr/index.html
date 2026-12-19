@@ -435,7 +435,23 @@ function cabinKit(){
     mergeStatic(g,inn);mergeStatic(inn,null);
     const cb={g,inn,room,x,z,gy,yaw:g.rotation.y,smoke,chim:new T.Vector3(-WD/2+1,HT+2.4,-DP/2+.8),fireGlow:ffl,fireFace:fo};return cb;
   }
-  return _kit={cabin,WD,DP,HT};
+  /* Poly Haven-rekvisitter (CC0) til én utvalgt hytte: oljelampe på bordet, lykt ved døra. Fototeksturer passer der man kommer nær. */
+  const _pm={};
+  function loadProp(name,cb){if(_pm[name])return _pm[name].then(cb);_pm[name]=new Promise(res=>new T.GLTFLoader().load('assets/'+name+'.glb',g=>{
+      g.scene.traverse(n=>{if(!n.isMesh)return;const m=n.material;n.castShadow=false;
+        if(/flame/.test(m.name)){n.material=new T.MeshBasicMaterial({map:m.map,color:C(0x9a7048),transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false,side:T.DoubleSide});}
+        else if(/glass/.test(m.name)){m.transparent=true;m.opacity=Math.min(m.opacity,.35);m.depthWrite=false;m.roughness=.05;}
+        else{m.envMapIntensity=.6;}});
+      res(g.scene);},undefined,()=>res(null)));return _pm[name].then(cb);}
+  function props(cb){
+    const add=(name,x,y,z,ry,glow,gs,sc=1,gy=.2)=>loadProp(name,src=>{if(!src)return;const o=src.clone();o.position.set(x,y,z);o.rotation.y=ry;o.scale.setScalar(sc);cb.inn.add(o);
+      if(glow){const gl=glowSprite(glow,gs,.55);gl.position.set(x,y+gy,z);cb.inn.add(gl);}});
+    add('vintage_oil_lamp',.72,.82,.3,.6,'255,190,110',.38,.55,.2);
+    add('vintage_oil_lamp',-WD/2+1.55,1.2,-DP/2+.4,.2,'255,190,110',.34,.5,.18);
+    add('wooden_lantern_01',DOOR/2+.45,0,DP/2+.45,.3,'255,180,90',.8);
+    add('wooden_lantern_01',-DOOR/2-.5,0,DP/2+.55,-.4,'255,180,90',.8);
+  }
+  return _kit={cabin,props,WD,DP,HT};
 }
 
 /* ================= verden 1: vinterlandsby ================= */
