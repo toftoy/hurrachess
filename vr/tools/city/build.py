@@ -1,0 +1,355 @@
+"""Gjør Overture-data + Kartverket-DTM om til en kompakt by for VR.
+Utdata: vr/assets/city/<navn>.json (terreng, bygninger, trær, lykter) og <navn>_g.jpg (malt bakketekstur).
+Lokale koordinater: x = øst (m), z = sør (m), relativt til senter i EPSG:25833."""
+import sys, json, base64, math, pickle, hashlib
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter
+import shapely.wkb as wkb
+from shapely.geometry import Polygon, MultiPolygon, box, Point, LineString, MultiLineString
+from shapely.ops import transform as stransform
+from pyproj import Transformer
+
+name, step, texN = sys.argv[1], float(sys.argv[2]), int(sys.argv[3])
+OUT = '/home/user/hurrachess/vr/assets/city/'
+e0, n0, half = map(float, open(name + '_c.txt').read().split())
+dtm = np.load(name + '_dtm.npy')  # rad 0 = nord
+N1 = dtm.shape[0]
+ov = pickle.load(open(name + '_ov.pkl', 'rb'))
+tr = Transformer.from_crs(4326, 25833, always_xy=True)
+def loc(geom):
+    g = wkb.loads(geom) if isinstance(geom, bytes) else geom
+    return stransform(lambda x, y, z=None: (np.asarray(tr.transform(x, y)[0]) - e0, n0 - np.asarray(tr.transform(x, y)[1])), g)
+AREA = box(-half, -half, half, half)
+
+def hAt(x, z):
+    """DTM-høyde i lokal (x,z). Rad = (z+half), kol = (x+half)."""
+    c = np.clip(x + half - .5, 0, N1 - 1.001); r = np.clip(z + half - .5, 0, N1 - 1.001)
+    c0 = np.floor(c).astype(int); r0 = np.floor(r).astype(int); fc = c - c0; fr = r - r0
+    a = dtm[r0, c0]; b = dtm[r0, c0 + 1]; cc = dtm[r0 + 1, c0]; d = dtm[r0 + 1, c0 + 1]
+    return (a * (1 - fc) + b * fc) * (1 - fr) + (cc * (1 - fc) + d * fc) * fr
+
+# ---------- terreng: nedsamplet rutenett ----------
+G = int(round(2 * half / step)) + 1
+gx = np.linspace(-half, half, G)
+X, Z = np.meshgrid(gx, gx)
+Hg = hAt(X, Z)
+# glatt litt med 1 m-DTM rundt (unngå trapper ved nedsampling): snitt av 3x3 punkter
+o = step / 3
+Hg = (Hg + hAt(X + o, Z) + hAt(X - o, Z) + hAt(X, Z + o) + hAt(X, Z - o)) / 5
+terr = np.clip(np.round(Hg * 20), -32000, 32000).astype(np.int16)  # 5 cm
+
+# ---------- bygninger ----------
+PAL = {  # Bergen: hvite, gule, røde og okergule trehus; murbygg i tegl, puss og grått
+    'house': ['#f2efe6', '#f4eedf', '#e9d9a8', '#d9b65f', '#b8483a', '#f2efe6', '#c9d6d8', '#e8e2d0'],
+    'wood': ['#f2efe6', '#e9d9a8', '#d9a441', '#a8392c', '#f4eedf', '#c25b2c', '#efe6c8'],
+    'brick': ['#9b5a43', '#8c4a36', '#a8664c', '#7d5a4a'],
+    'plaster': ['#e6dccb', '#d8cbb2', '#c9c2b5', '#e9e1d2', '#bdb3a3', '#d6c7a8'],
+    'modern': ['#b7bcc2', '#9aa1a8', '#c8c6c0', '#7f878f', '#d4d2cb'],
+    'shed': ['#8a3a2c', '#6b5a48', '#9a8f80', '#a8392c'],
+}
+def pick(lst, key):
+    return lst[int(hashlib.md5(key.encode()).hexdigest(), 16) % len(lst)]
+import colorsys
+def tame(c, smax=.5, lmin=.22, lmax=.9):
+    # OSM-farger som #ff0000 er altfor mettet: demp metning og lyshet til malingsfarger
+    if c is None: return None
+    h, l, sat = colorsys.rgb_to_hls(*[v / 255 for v in c])
+    r = colorsys.hls_to_rgb(h, min(max(l, lmin), lmax), min(sat, smax))
+    return [int(round(v * 255)) for v in r]
+def hexrgb(s):
+    try:
+        s = s.lstrip('#'); return tame([int(s[i:i + 2], 16) for i in (0, 2, 4)])
+    except Exception: return None
+
+bryggenZone = None
+if name == 'bryggen':
+    # de gamle trehusene på Bryggen: smal stripe langs nordøstsiden av Vågen
+    pts = []
+    for p in ov['land_use'] + ov['building']:
+        nm = ((p.get('names') or {}).get('primary') or '')
+    bryggenZone = None
+
+def roofDefault(cls, area, floors):
+    if cls in ('house', 'detached', 'semidetached_house', 'cabin', 'farm', 'shed', 'garage', 'hut', 'church', 'chapel', 'terrace'):
+        return 'gabled'
+    if area < 260 and (floors or 2) <= 4: return 'gabled'
+    if area < 600 and (floors or 3) <= 5: return 'hipped'
+    return 'flat'
+
+blds = []
+skipped = 0
+allB = [b for b in ov['building'] if not b.get('is_underground')]
+for b in allB:
+    g = loc(b['geometry'])
+    if g.is_empty: continue
+    polys = list(g.geoms) if isinstance(g, MultiPolygon) else [g]
+    for P in polys:
+        if not P.is_valid: P = P.buffer(0)
+        if P.is_empty or not P.intersects(AREA): continue
+        if not AREA.contains(P.centroid): continue
+        P = P.simplify(.15)
+        if P.area < 6: skipped += 1; continue
+        cls = b.get('class') or b.get('subtype') or ''
+        fl = b.get('num_floors')
+        h = b.get('height')
+        if h is None:
+            if fl: h = fl * 3.0 + (1.2 if fl > 1 else .6)
+            elif cls in ('garage', 'shed', 'carport', 'garages'): h = 2.8
+            elif cls in ('house', 'detached'): h = 7.5
+            elif P.area > 800: h = 14
+            else: h = 9
+        if not fl: fl = max(1, int(h / 3.1))
+        ext = np.array(P.exterior.coords)[:-1]
+        hs = hAt(ext[:, 0], ext[:, 1])
+        base = float(np.min(hs)) - .3
+        top = float(np.max(hs))  # bygg i bratt terreng: høyden regnes fra øvre side
+        rs = b.get('roof_shape') or roofDefault(cls, P.area, fl)
+        if rs in ('half_hipped', 'mansard', 'pyramidal', 'round', 'dome', 'onion', 'saltbox'): rs = 'hipped' if rs != 'saltbox' else 'gabled'
+        if rs in ('gambrel',): rs = 'gabled'
+        if rs not in ('flat', 'gabled', 'hipped', 'skillion'): rs = 'flat'
+        if P.interiors and rs != 'flat': rs = 'flat'
+        mr = P.minimum_rotated_rectangle
+        rc = np.array(mr.exterior.coords)[:4]
+        e1 = rc[1] - rc[0]; e2 = rc[2] - rc[1]
+        L1, L2 = np.linalg.norm(e1), np.linalg.norm(e2)
+        ax = e1 / L1 if L1 >= L2 else e2 / L2
+        W = min(L1, L2); Lg = max(L1, L2)
+        if W > 26 and rs != 'flat': rs = 'flat'
+        rh = b.get('roof_height')
+        if rs == 'flat': rh = 0
+        elif rh is None: rh = min(W * (.42 if rs == 'gabled' else .36), 5.5)
+        wall = max(2.2, h - rh)
+        ctr = np.array(mr.centroid.coords[0])
+        # farge
+        fc = hexrgb(b.get('facade_color') or '')
+        mat = b.get('facade_material') or ''
+        smallRes = cls in ('house', 'detached', 'semidetached_house', 'terrace') or (P.area < 220 and fl <= 3)
+        if fc is None:
+            if mat == 'brick': fc = hexrgb(pick(PAL['brick'], b['id']))
+            elif mat in ('wood',) or (smallRes and cls not in ('garage',)): fc = hexrgb(pick(PAL['wood'] if name == 'bryggen' else PAL['house'], b['id']))
+            elif cls in ('garage', 'shed', 'carport'): fc = hexrgb(pick(PAL['shed'], b['id']))
+            elif cls in ('office', 'commercial', 'retail', 'hotel', 'industrial', 'university', 'hospital', 'parking') or P.area > 900: fc = hexrgb(pick(PAL['modern'] + PAL['plaster'], b['id']))
+            else: fc = hexrgb(pick(PAL['plaster'] + PAL['brick'][:2], b['id']))
+        rcol = hexrgb(b.get('roof_color') or '')
+        if rcol is None:
+            rcol = hexrgb(pick(['#3a3a3e', '#4a4446', '#5a3328', '#2f3236', '#6b3a2a', '#45484c'], b['id'] + 'r')) if rs != 'flat' else hexrgb(pick(['#55585c', '#606366', '#4b4e52'], b['id'] + 'r'))
+        wood = 1 if (mat == 'wood' or (smallRes and mat == '')) else 0
+        shop = 1 if cls in ('retail', 'commercial') or (b.get('subtype') == 'commercial') else 0
+        rings = [ext] + [np.array(i.coords)[:-1] for i in P.interiors]
+        def enc(r):
+            if Polygon(r).exterior.is_ccw: pass
+            return [int(round(v * 10)) for xy in r for v in xy]
+        blds.append({
+            'r': [enc(r) for r in rings], 'b': round(base, 2), 'w': round(wall + (top - base - .3) * 0, 2), 'h': round(rh, 2),
+            't': rs[0], 'a': [round(float(ax[0]), 4), round(float(ax[1]), 4)], 'c': [round(float(ctr[0]), 2), round(float(ctr[1]), 2)],
+            'W': round(W, 2), 'L': round(Lg, 2), 'fc': fc, 'rc': rcol, 'fl': int(fl), 'f': wood + 2 * shop,
+            'top': round(top - base, 2)})
+print('bygninger', len(blds), 'hoppet over', skipped)
+
+# ---------- trær og lykter ----------
+rng = np.random.default_rng(7)
+trees = []
+for p in ov['land']:
+    if p.get('class') == 'tree':
+        g = loc(p['geometry'])
+        if AREA.contains(g): trees.append([round(g.x, 1), round(g.y, 1), round(float(rng.uniform(.8, 1.3)), 2), 0, 1])
+forest = []
+for p in ov['land']:  # land_cover (satellitt, 10 m) satte skog midt i byen
+    if (p.get('subtype') in ('forest',)) or p.get('class') in ('wood', 'forest'):
+        g = loc(p['geometry']).intersection(AREA)
+        if not g.is_empty: forest.append(g)
+bpolys = [Polygon(np.array(b['r'][0]).reshape(-1, 2) / 10) for b in blds]
+from shapely.strtree import STRtree
+btree = STRtree(bpolys)
+for g in forest:
+    n = int(g.area / 110)
+    minx, miny, maxx, maxy = g.bounds
+    k = 0
+    for _ in range(n * 3):
+        if k >= n: break
+        x, z = rng.uniform(minx, maxx), rng.uniform(miny, maxy)
+        pt = Point(x, z)
+        if not g.contains(pt): continue
+        if hAt(x, z) < .3: continue
+        if len(btree.query(pt, predicate='intersects')): continue
+        trees.append([round(x, 1), round(z, 1), round(float(rng.uniform(.7, 1.4)), 2), 1 if rng.random() < .55 else 0, 0]); k += 1
+if len(trees) > 4500:
+    keep = [t for t in trees if t[4] == 1]
+    rest = [t for t in trees if t not in keep]
+    idx = rng.choice(len(rest), 4500 - len(keep), replace=False)
+    trees = keep + [rest[i] for i in sorted(idx)]
+print('trær', len(trees))
+lamps = []
+for p in ov['infrastructure']:
+    if p.get('class') == 'street_lamp':
+        g = loc(p['geometry'])
+        if AREA.contains(g): lamps.append([round(g.x, 1), round(g.y, 1)])
+# langs veier uten registrerte lykter: én per 28 m på bilveier
+roadW = {'motorway': 12, 'trunk': 10, 'primary': 9, 'secondary': 8, 'tertiary': 7, 'residential': 5.5, 'unclassified': 5, 'living_street': 4.5,
+         'service': 3.5, 'pedestrian': 6, 'footway': 2.2, 'path': 1.6, 'steps': 2, 'cycleway': 2.2, 'track': 2.5, 'unknown': 3, 'bridleway': 1.6}
+segs = []
+for s in ov['segment']:
+    g = loc(s['geometry']).intersection(AREA.buffer(20))
+    if g.is_empty: continue
+    sub = s.get('subtype'); cl = s.get('class') or 'unknown'
+    lines = list(g.geoms) if hasattr(g, 'geoms') else [g]
+    for ln in lines:
+        if ln.geom_type != 'LineString': continue
+        segs.append((sub, cl, ln))
+if len(lamps) < 60:
+    for sub, cl, ln in segs:
+        if sub == 'road' and cl in ('primary', 'secondary', 'tertiary', 'residential', 'unclassified', 'living_street'):
+            d = 10
+            while d < ln.length:
+                p = ln.interpolate(d); off = roadW.get(cl, 5) / 2 + .8
+                p2 = ln.interpolate(min(ln.length, d + 1)); dx, dz = p2.x - p.x, p2.y - p.y; l = math.hypot(dx, dz) or 1
+                x, z = p.x - dz / l * off, p.y + dx / l * off
+                if AREA.contains(Point(x, z)): lamps.append([round(x, 1), round(z, 1)])
+                d += 30
+print('lykter', len(lamps))
+
+
+# ---------- stjerner (8) ved kjente steder, og startpunkt ----------
+NOTE = ('church', 'civic', 'chapel', 'cathedral', 'religious', 'public', 'education', 'school', 'museum', 'transportation', 'hotel')
+named = []
+for b in allB:
+    nm = (b.get('names') or {}).get('primary')
+    if not nm: continue
+    g = loc(b['geometry']); c = g.centroid
+    if not AREA.buffer(-40).contains(c): continue
+    pri = 0 if (b.get('class') in NOTE or b.get('subtype') in NOTE) else 1
+    named.append((pri, -g.area, nm, c.x, c.y))
+named.sort()
+roadPts = []
+for sub, cl, ln in segs:
+    if sub != 'road': continue
+    d = 0
+    while d <= ln.length:
+        p = ln.interpolate(d); roadPts.append((p.x, p.y)); d += 4
+roadPts = np.array(roadPts)
+def nearRoad(x, z):
+    d = np.hypot(roadPts[:, 0] - x, roadPts[:, 1] - z)
+    ok = (np.abs(roadPts[:, 0]) < half - 20) & (np.abs(roadPts[:, 1]) < half - 20)
+    d[~ok] = 1e9
+    i = int(np.argmin(d)); return roadPts[i]
+orbs = []
+for pri, a, nm, x, z in named:
+    rx, rz = nearRoad(x, z)
+    if math.hypot(rx - x, rz - z) > 45: continue
+    if any(math.hypot(rx - o[0], rz - o[1]) < 110 for o in orbs): continue
+    orbs.append([round(float(rx), 1), round(float(rz), 1), nm])
+    if len(orbs) >= 8: break
+while len(orbs) < 8:
+    i = rng.integers(len(roadPts)); rx, rz = roadPts[i]
+    if abs(rx) > half - 40 or abs(rz) > half - 40 or hAt(rx, rz) < .3: continue
+    if any(math.hypot(rx - o[0], rz - o[1]) < 140 for o in orbs): continue
+    orbs.append([round(float(rx), 1), round(float(rz), 1), ''])
+print('stjerner', [o[2] for o in orbs])
+P0 = np.array([float(v) for v in sys.argv[4].split(',')])
+sx, sz = nearRoad(*P0)
+yaw = math.atan2(-(P0[0] - sx), -(P0[1] - sz))
+if len(sys.argv) > 5 and sys.argv[5] == 'look':
+    # stå på vei 40-75 m unna målet og se mot det
+    d = np.hypot(roadPts[:, 0] - P0[0], roadPts[:, 1] - P0[1])
+    R = float(sys.argv[6]) if len(sys.argv) > 6 else 55
+    cand = np.where((d > R * .75) & (d < R * 1.35))[0]
+    i = cand[np.argmin(np.abs(d[cand] - R))]
+    sx, sz = roadPts[i]
+    yaw = math.atan2(-(P0[0] - sx), -(P0[1] - sz))
+start = [round(float(sx), 1), round(float(sz), 1), round(yaw, 3)]
+
+# ---------- bakketekstur ----------
+S = texN
+img = Image.new('RGB', (S, S))
+px = lambda x, z: ((x + half) / (2 * half) * S, (z + half) / (2 * half) * S)
+# grunnfarge fra høyde og helning (gress, lyng, berg)
+yy, xx = np.mgrid[0:S, 0:S]
+lx = (xx + .5) / S * 2 * half - half; lz = (yy + .5) / S * 2 * half - half
+hh = hAt(lx, lz)
+gy, gx_ = np.gradient(hh, 2 * half / S)
+slope = np.hypot(gx_, gy)
+rnd = rng.random((S // 8 + 1, S // 8 + 1))
+rnd = np.kron(rnd, np.ones((8, 8)))[:S, :S]
+grass = np.array([78, 98, 52]); heath = np.array([96, 92, 62]); rock = np.array([118, 116, 110]); urb = np.array([108, 104, 98])
+t = np.clip((slope - .45) / .6, 0, 1)[..., None]
+base = grass * (1 - t) + rock * t
+hv = np.clip((hh - 90) / 80, 0, 1)[..., None]
+base = base * (1 - hv * .5) + heath * hv * .5
+# byområder: tett bebyggelse gir brostein/asfalt i stedet for gress
+bm = Image.new('L', (S, S), 0); bd = ImageDraw.Draw(bm)
+for bp in bpolys: bd.polygon([px(x, z) for x, z in bp.exterior.coords], fill=255)
+dens = np.asarray(bm.filter(ImageFilter.GaussianBlur(S / (2 * half) * 14)), dtype=np.float32) / 255
+u = np.clip(dens * 2.6 - .15, 0, 1)
+if name == 'bryggen': u = np.maximum(u, np.clip((40 - hh) / 20, 0, 1))  # hele sentrum er brolagt
+u = u[..., None]
+base = base * (1 - u) + urb * u
+base *= (.9 + .2 * rnd)[..., None]
+# skyggerelieff (svakt)
+lightd = np.array([-.5, -.7]); shade = np.clip(1 - (gx_ * lightd[0] + gy * lightd[1]) * .35, .7, 1.2)[..., None]
+base *= shade
+img = Image.fromarray(np.clip(base, 0, 255).astype(np.uint8))
+dr = ImageDraw.Draw(img)
+def poly(g, col):
+    gs = list(g.geoms) if hasattr(g, 'geoms') else [g]
+    for p in gs:
+        if p.geom_type != 'Polygon': continue
+        dr.polygon([px(x, z) for x, z in p.exterior.coords], fill=col)
+        for i in p.interiors: dr.polygon([px(x, z) for x, z in i.coords], fill=None)
+LU = {'garden': (84, 104, 56), 'grass': (86, 112, 58), 'park': (80, 108, 56), 'playground': (150, 120, 88), 'pitch': (70, 120, 70),
+      'cemetery': (76, 96, 60), 'pedestrian': (150, 146, 138), 'plaza': (156, 150, 140), 'residential': None, 'school': (130, 126, 118),
+      'kindergarten': (110, 112, 90), 'industrial': (120, 118, 112), 'retail': (140, 136, 128), 'parking': (88, 88, 90), 'flowerbed': (110, 90, 70)}
+for p in ov['land_use']:
+    c = LU.get(p.get('class'))
+    if c is None: continue
+    g = loc(p['geometry']).intersection(AREA.buffer(10))
+    if not g.is_empty: poly(g, c)
+for g in forest: poly(g, (52, 70, 40))
+for p in ov['land']:
+    if p.get('class') in ('stone', 'cliff', 'bare_rock', 'rock') and p['geometry']:
+        g = loc(p['geometry']).intersection(AREA.buffer(10))
+        if not g.is_empty and g.geom_type in ('Polygon', 'MultiPolygon'): poly(g, (120, 118, 112))
+# fortau langs bilveier, så asfalt, så gangveier
+order = [('road', ('footway', 'path', 'steps', 'cycleway', 'track', 'bridleway')), ('road', None)]
+for sub, cl, ln in segs:
+    if sub == 'road' and cl not in ('footway', 'path', 'steps', 'cycleway', 'track', 'bridleway', 'pedestrian'):
+        w = roadW.get(cl, 4) + 3.2
+        dr.line([px(x, z) for x, z in ln.coords], fill=(150, 146, 140), width=max(1, int(w / (2 * half) * S)), joint='curve')
+for sub, cl, ln in segs:
+    if sub == 'road' and cl in ('pedestrian',):
+        dr.line([px(x, z) for x, z in ln.coords], fill=(156, 150, 140), width=max(1, int(6 / (2 * half) * S)), joint='curve')
+for sub, cl, ln in segs:
+    if sub == 'road' and cl not in ('footway', 'path', 'steps', 'cycleway', 'track', 'bridleway', 'pedestrian'):
+        w = roadW.get(cl, 4)
+        dr.line([px(x, z) for x, z in ln.coords], fill=(58, 58, 62), width=max(1, int(w / (2 * half) * S)), joint='curve')
+for sub, cl, ln in segs:
+    if sub == 'road' and cl in ('footway', 'path', 'steps', 'cycleway', 'track', 'bridleway'):
+        w = roadW.get(cl, 2)
+        col = (164, 152, 128) if cl in ('path', 'track', 'bridleway') else (150, 146, 140)
+        dr.line([px(x, z) for x, z in ln.coords], fill=col, width=max(1, int(w / (2 * half) * S)), joint='curve')
+    if sub == 'rail':
+        dr.line([px(x, z) for x, z in ln.coords], fill=(80, 72, 64), width=max(1, int(2.5 / (2 * half) * S)))
+for P in bpolys: dr.polygon([px(x, z) for x, z in P.exterior.coords], fill=(70, 68, 66))
+# sjø og vann
+sea = (hh <= .05)
+arr = np.array(img).astype(np.float32)
+arr[sea] = [20, 40, 52]
+img = Image.fromarray(arr.astype(np.uint8)).filter(ImageFilter.SMOOTH)
+img.save(OUT + name + '_g.jpg', quality=82)
+
+waters = []
+for p in ov['water']:
+    if p.get('class') in ('ocean', 'sea', 'bay'): continue
+    g = loc(p['geometry'])
+    if g.geom_type not in ('Polygon', 'MultiPolygon'): continue
+    g = g.intersection(AREA)
+    for q in (g.geoms if hasattr(g, 'geoms') else [g]):
+        if q.geom_type != 'Polygon' or q.area < 20: continue
+        ex = np.array(q.exterior.coords)[:-1]
+        waters.append({'r': [int(round(v * 10)) for xy in ex for v in xy], 'y': round(float(np.median(hAt(ex[:, 0], ex[:, 1]))) + .1, 2)})
+
+meta = {'name': name, 'half': half, 'G': G, 'step': step, 'terr': base64.b64encode(terr.tobytes()).decode(),
+        'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters,
+        'credit': 'Kartverket (høydedata DTM 1 m, CC BY 4.0) · Overture Maps Foundation / © OpenStreetMap-bidragsytere (ODbL)'}
+json.dump(meta, open(OUT + name + '.json', 'w'), separators=(',', ':'))
+import os
+print('json', os.path.getsize(OUT + name + '.json') // 1024, 'kB  tekstur', os.path.getsize(OUT + name + '_g.jpg') // 1024, 'kB')
