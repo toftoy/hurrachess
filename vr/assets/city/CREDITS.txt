@@ -1,0 +1,10 @@
+Kartdata
+- Terreng og overflatehøyder: Kartverket, DTM/DOM 1 m (CC BY 4.0).
+- Bygninger, veier, vann og arealbruk: Overture Maps Foundation / © OpenStreetMap-bidragsytere (ODbL).
+
+bryggen_fasader.jpg
+- Bearbeidet utsnitt av «Bryggen panorama.JPG» av Petr Šmerkl (User:Sveter, Wikipedia), mars 2009,
+  https://commons.wikimedia.org/wiki/File:Bryggen_panorama.JPG
+- Lisens: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
+- Endringer: 12 gavler er perspektivkorrigert og satt sammen til et teksturatlas (tools/city/facades.py).
+  Atlaset deles under samme lisens (CC BY-SA 3.0).

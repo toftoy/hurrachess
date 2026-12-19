@@ -185,7 +185,7 @@ for b in allB:
             else: ax, Lg, W = e2n, L2, L1
             if ax @ D < 0: ax = -ax
             fc = tame([int(pick(BRYG, b['id'])[i:i + 2], 16) for i in (1, 3, 5)], .72)
-            rcol = hexrgb(pick(['#4a3a32', '#3e3a38', '#553a2e', '#47403a'], b['id'] + 'r'))
+            rcol = hexrgb(pick(['#a4492c', '#9a4630', '#b0563a', '#8e4430', '#a85a3c'], b['id'] + 'r'))  # tegltak (fotoet)
             if not rh or rh < W * .45: rh = min(W * .55, 7.5)  # bratte tak
             wall = max(2.2, h - rh); eave = base + wall
         if nm0 == 'Hellen skole':
@@ -201,6 +201,23 @@ for b in allB:
             'W': round(W, 2), 'L': round(Lg, 2), 'fc': fc, 'rc': rcol, 'fl': int(fl), 'f': wood + 2 * shop + 4 * bryg + 16 * school,
             'top': round(top - base, 2)})
 print('bygninger', len(blds), 'hoppet over', skipped)
+
+# ---------- Bryggen-fasader fra foto: frontrekka (ingen bygning mellom gavlen og kaia), nord til sør ----------
+if name == 'bryggen':
+    from shapely.geometry import LineString as LS
+    bp = [Polygon(np.array(b['r'][0]).reshape(-1, 2) / 10) for b in blds]
+    front = []
+    for i, b in enumerate(blds):
+        if not b['f'] & 4: continue
+        a = np.array(b['a']); c = np.array(b['c']); f = c - a * b['L'] / 2
+        ray = LS([f - a * .6, f - a * 14])
+        if not any(j != i and bp[j].distance(ray) < 1 and bp[j].intersects(ray) for j in range(len(bp))) and f[0] < 100 and f[1] < 0:
+            front.append((f[1], i))
+    front.sort()
+    NF = 12  # gavler i atlaset (tools/city/gables.json)
+    for k, (_, i) in enumerate(front[-NF:]):
+        blds[i]['fa'] = k
+    print('fotofasader', len(front), [blds[i]['W'] for _, i in front[-NF:]])
 
 # ---------- trær og lykter ----------
 rng = np.random.default_rng(7)
@@ -326,7 +343,7 @@ gy, gx_ = np.gradient(hh, 2 * half / S)
 slope = np.hypot(gx_, gy)
 rnd = rng.random((S // 8 + 1, S // 8 + 1))
 rnd = np.kron(rnd, np.ones((8, 8)))[:S, :S]
-grass = np.array([78, 98, 52]); heath = np.array([96, 92, 62]); rock = np.array([118, 116, 110]); urb = np.array([108, 104, 98])
+grass = np.array([78, 98, 52]); heath = np.array([96, 92, 62]); rock = np.array([118, 116, 110]); urb = np.array([80, 77, 74])
 t = np.clip((slope - .45) / .6, 0, 1)[..., None]
 base = grass * (1 - t) + rock * t
 hv = np.clip((hh - 90) / 80, 0, 1)[..., None]
@@ -352,7 +369,7 @@ def poly(g, col):
         dr.polygon([px(x, z) for x, z in p.exterior.coords], fill=col)
         for i in p.interiors: dr.polygon([px(x, z) for x, z in i.coords], fill=None)
 LU = {'garden': (84, 104, 56), 'grass': (86, 112, 58), 'park': (80, 108, 56), 'playground': (150, 120, 88), 'pitch': (70, 120, 70),
-      'cemetery': (76, 96, 60), 'pedestrian': (150, 146, 138), 'plaza': (156, 150, 140), 'residential': None, 'school': (130, 126, 118),
+      'cemetery': (76, 96, 60), 'pedestrian': (104, 100, 94), 'plaza': (108, 103, 96), 'residential': None, 'school': (130, 126, 118),
       'kindergarten': (110, 112, 90), 'industrial': (120, 118, 112), 'retail': (140, 136, 128), 'parking': (88, 88, 90), 'flowerbed': (110, 90, 70)}
 for p in ov['land_use']:
     c = LU.get(p.get('class'))
@@ -369,10 +386,10 @@ order = [('road', ('footway', 'path', 'steps', 'cycleway', 'track', 'bridleway')
 for sub, cl, ln in segs:
     if sub == 'road' and cl not in ('footway', 'path', 'steps', 'cycleway', 'track', 'bridleway', 'pedestrian'):
         w = roadW.get(cl, 4) + 3.2
-        dr.line([px(x, z) for x, z in ln.coords], fill=(150, 146, 140), width=max(1, int(w / (2 * half) * S)), joint='curve')
+        dr.line([px(x, z) for x, z in ln.coords], fill=(118, 114, 108), width=max(1, int(w / (2 * half) * S)), joint='curve')
 for sub, cl, ln in segs:
     if sub == 'road' and cl in ('pedestrian',):
-        dr.line([px(x, z) for x, z in ln.coords], fill=(156, 150, 140), width=max(1, int(6 / (2 * half) * S)), joint='curve')
+        dr.line([px(x, z) for x, z in ln.coords], fill=(104, 100, 94), width=max(1, int(6 / (2 * half) * S)), joint='curve')
 for sub, cl, ln in segs:
     if sub == 'road' and cl not in ('footway', 'path', 'steps', 'cycleway', 'track', 'bridleway', 'pedestrian'):
         w = roadW.get(cl, 4)
@@ -380,7 +397,7 @@ for sub, cl, ln in segs:
 for sub, cl, ln in segs:
     if sub == 'road' and cl in ('footway', 'path', 'steps', 'cycleway', 'track', 'bridleway'):
         w = roadW.get(cl, 2)
-        col = (164, 152, 128) if cl in ('path', 'track', 'bridleway') else (150, 146, 140)
+        col = (164, 152, 128) if cl in ('path', 'track', 'bridleway') else (122, 118, 112)
         dr.line([px(x, z) for x, z in ln.coords], fill=col, width=max(1, int(w / (2 * half) * S)), joint='curve')
     if sub == 'rail':
         dr.line([px(x, z) for x, z in ln.coords], fill=(80, 72, 64), width=max(1, int(2.5 / (2 * half) * S)))
