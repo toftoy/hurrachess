@@ -63,11 +63,37 @@ def hexrgb(s):
 
 bryggenZone = None
 if name == 'bryggen':
-    # de gamle trehusene på Bryggen: smal stripe langs nordøstsiden av Vågen
-    pts = []
-    for p in ov['land_use'] + ov['building']:
+    # de gamle trehusene på Bryggen: smugene mellom gårdsrekkene heter «…gården» (Finnegården, Bredsgården, Bugården …)
+    from shapely.ops import unary_union
+    lines = []
+    for p in ov['segment']:
         nm = ((p.get('names') or {}).get('primary') or '')
-    bryggenZone = None
+        if nm.endswith('gården') and p.get('class') in ('footway', 'pedestrian', 'steps', 'service') and not nm.startswith(('Nordre Muregården', 'Vossegården', 'Holtegården', 'Bautansgården', 'Kroepelien')):
+            g = loc(p['geometry'])
+            if g.centroid.x > 0: lines.append(g.buffer(14))  # bare østsiden av Vågen
+    bryggenZone = unary_union(lines) if lines else None
+    print('bryggen-sone', round(bryggenZone.area) if bryggenZone else 0)
+BRYG = ['#9a2f1f', '#b0402a', '#dc9a32', '#e8b84a', '#f1ebdd', '#e9d6a8', '#a33a22', '#d58a2e', '#f3eee4']
+
+# ---------- DOM (overflatemodell): ekte takhøyder ----------
+import os
+dom = np.load(name + '_dom.npy') if os.path.exists(name + '_dom.npy') else None
+def domPix(P, shrink=.8):
+    # DOM-verdier (absolutt høyde) inne i fotavtrykket, krympet så trær og takutstikk ved kanten ikke telles
+    Q = P.buffer(-shrink)
+    if Q.is_empty or Q.area < 2: Q = P.buffer(-.3)
+    if Q.is_empty: return None, None
+    minx, minz, maxx, maxz = Q.bounds
+    c0 = max(0, int(np.floor(minx + half))); c1 = min(dom.shape[1], int(np.ceil(maxx + half)) + 1)
+    r0 = max(0, int(np.floor(minz + half))); r1 = min(dom.shape[0], int(np.ceil(maxz + half)) + 1)
+    if c1 <= c0 or r1 <= r0: return None, None
+    m = Image.new('L', (c1 - c0, r1 - r0), 0); d = ImageDraw.Draw(m)
+    polys = list(Q.geoms) if isinstance(Q, MultiPolygon) else [Q]
+    for q in polys:
+        d.polygon([(x + half - c0, z + half - r0) for x, z in q.exterior.coords], fill=1)
+        for i in q.interiors: d.polygon([(x + half - c0, z + half - r0) for x, z in i.coords], fill=0)
+    mk = np.asarray(m, bool)
+    return dom[r0:r1, c0:c1][mk], (r0, c0, mk)
 
 def roofDefault(cls, area, floors):
     if cls in ('house', 'detached', 'semidetached_house', 'cabin', 'farm', 'shed', 'garage', 'hut', 'church', 'chapel', 'terrace'):
@@ -98,12 +124,25 @@ for b in allB:
             elif cls in ('house', 'detached'): h = 7.5
             elif P.area > 800: h = 14
             else: h = 9
-        if not fl: fl = max(1, int(h / 3.1))
         ext = np.array(P.exterior.coords)[:-1]
         hs = hAt(ext[:, 0], ext[:, 1])
         base = float(np.min(hs)) - .3
         top = float(np.max(hs))  # bygg i bratt terreng: høyden regnes fra øvre side
-        rs = b.get('roof_shape') or roofDefault(cls, P.area, fl)
+        rs0 = b.get('roof_shape')
+        domRh = None
+        if dom is not None:
+            v, _ = domPix(P)
+            if v is not None and len(v) >= 4:
+                p95, p50, p15 = np.percentile(v, [95, 50, 15])
+                ht = p95 - top
+                if 2 < ht < 120:
+                    spread = p95 - p15
+                    h = float(p95 - base)
+                    if not rs0:
+                        rs0 = 'flat' if spread < 1.6 or P.area > 1500 else None
+                        if spread >= 1.6: domRh = float(min(spread * 1.15, 8))
+        if not fl: fl = max(1, int((h - (top - base)) / 3.1))
+        rs = rs0 or roofDefault(cls, P.area, fl)
         if rs in ('half_hipped', 'mansard', 'pyramidal', 'round', 'dome', 'onion', 'saltbox'): rs = 'hipped' if rs != 'saltbox' else 'gabled'
         if rs in ('gambrel',): rs = 'gabled'
         if rs not in ('flat', 'gabled', 'hipped', 'skillion'): rs = 'flat'
@@ -117,8 +156,9 @@ for b in allB:
         if W > 26 and rs != 'flat': rs = 'flat'
         rh = b.get('roof_height')
         if rs == 'flat': rh = 0
-        elif rh is None: rh = min(W * (.42 if rs == 'gabled' else .36), 5.5)
+        elif rh is None: rh = domRh if domRh else min(W * (.42 if rs == 'gabled' else .36), 5.5)
         wall = max(2.2, h - rh)
+        eave = base + wall  # absolutt høyde for takfoten
         ctr = np.array(mr.centroid.coords[0])
         # farge
         fc = hexrgb(b.get('facade_color') or '')
@@ -134,15 +174,31 @@ for b in allB:
         if rcol is None:
             rcol = hexrgb(pick(['#3a3a3e', '#4a4446', '#5a3328', '#2f3236', '#6b3a2a', '#45484c'], b['id'] + 'r')) if rs != 'flat' else hexrgb(pick(['#55585c', '#606366', '#4b4e52'], b['id'] + 'r'))
         wood = 1 if (mat == 'wood' or (smallRes and mat == '')) else 0
+        nm0 = ((b.get('names') or {}).get('primary') or '')
+        bryg = 0; school = 0
+        if bryggenZone is not None and bryggenZone.contains(P.centroid) and P.area < 900 and 'museum' not in nm0.lower() and h < 22:
+            bryg = 1; wood = 1; rs = 'gabled'
+            # alle gårdene står vinkelrett på kaia: mønet går mot vest-sørvest, gavlen mot Vågen
+            D = np.array([.8, -.6])
+            e1n = e1 / L1; e2n = e2 / L2
+            if abs(e1n @ D) >= abs(e2n @ D): ax, Lg, W = e1n, L1, L2
+            else: ax, Lg, W = e2n, L2, L1
+            if ax @ D < 0: ax = -ax
+            fc = tame([int(pick(BRYG, b['id'])[i:i + 2], 16) for i in (1, 3, 5)], .72)
+            rcol = hexrgb(pick(['#4a3a32', '#3e3a38', '#553a2e', '#47403a'], b['id'] + 'r'))
+            if not rh or rh < W * .45: rh = min(W * .55, 7.5)  # bratte tak
+            wall = max(2.2, h - rh); eave = base + wall
+        if nm0 == 'Hellen skole':
+            school = 1; fc = [226, 220, 200]; rs = 'flat'; rh = 0; wall = max(2.2, h); eave = base + wall
         shop = 1 if cls in ('retail', 'commercial') or (b.get('subtype') == 'commercial') else 0
         rings = [ext] + [np.array(i.coords)[:-1] for i in P.interiors]
         def enc(r):
             if Polygon(r).exterior.is_ccw: pass
             return [int(round(v * 10)) for xy in r for v in xy]
         blds.append({
-            'r': [enc(r) for r in rings], 'b': round(base, 2), 'w': round(wall + (top - base - .3) * 0, 2), 'h': round(rh, 2),
+            'r': [enc(r) for r in rings], 'b': round(base, 2), 'w': round(wall, 2), 'e': round(eave, 2), 'h': round(rh, 2),
             't': rs[0], 'a': [round(float(ax[0]), 4), round(float(ax[1]), 4)], 'c': [round(float(ctr[0]), 2), round(float(ctr[1]), 2)],
-            'W': round(W, 2), 'L': round(Lg, 2), 'fc': fc, 'rc': rcol, 'fl': int(fl), 'f': wood + 2 * shop,
+            'W': round(W, 2), 'L': round(Lg, 2), 'fc': fc, 'rc': rcol, 'fl': int(fl), 'f': wood + 2 * shop + 4 * bryg + 16 * school,
             'top': round(top - base, 2)})
 print('bygninger', len(blds), 'hoppet over', skipped)
 
