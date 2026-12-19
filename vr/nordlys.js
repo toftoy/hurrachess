@@ -512,6 +512,9 @@ const SNN=1400,snG=new T.BufferGeometry(),snP=new Float32Array(SNN*3),snS=new Fl
 for(let i=0;i<SNN;i++){snP[i*3]=rnd(-22,22);snP[i*3+1]=rnd(0,18);snP[i*3+2]=rnd(-22,22);snS[i]=rnd(.5,1.3);}
 snG.setAttribute('position',new T.BufferAttribute(snP,3));
 const snow=new T.Points(snG,new T.PointsMaterial({map:glowTex('255,255,255'),size:.11,transparent:true,opacity:.75,depthWrite:false}));snow.frustumCulled=false;scene.add(snow);
+/* korn på grafikkortet (korn.js): erstatter snøfallet over når telefonen kan rendre til flyttall. ?korn=0 slår av */
+const korn=/[?&]korn=0/.test(location.search)?null:window.makeKorn&&makeKorn(X,{ground,center:V3(0,H(0,6),6),size:+(location.search.match(/korn=(\d+)/)||[0,256])[1]});
+if(korn){scene.add(korn.points);snow.visible=false;}
 const mistTex=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
   for(let i=0;i<26;i++){const px=rr(30,98),py=rr(30,98),r=rr(14,34),g=x.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,'rgba(255,255,255,.22)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,128,128);}
   return new T.CanvasTexture(c);})();
@@ -949,7 +952,7 @@ function gazeGround(dist){head.getWorldDirection(gz);gz.negate();gz.y=0;if(gz.le
 
 function handleEvents(evs,t){
   evs.forEach(e=>{
-    if(e.type==='clap'){
+    if(e.type==='clap'){korn&&korn.clap(rig.position.x,rig.position.z,1+(e.strength||0)*.5);
       animalsClap();
       lastClap=t;pulse(rig.position.x,rig.position.z,new T.Color(.55,.85,1),1.1+(e.strength||0)*.4);echoClap();discover('echo');
       mU.uMG.value=3;aurSurge(.5);
@@ -974,7 +977,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
   onTap(){if(!mic&&!micAsk&&!w.fake){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,
-  debug:{SND,owl,sfx:{owl:()=>owlCall(),howl:()=>howl(CAB.x,CAB.z),ice:()=>{iceT=0;iceTick(0);},bark:()=>playS('foxbark',0,1.25,.3,0,1,.6)},fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
+  debug:{SND,owl,korn,sfx:{owl:()=>owlCall(),howl:()=>howl(CAB.x,CAB.z),ice:()=>{iceT=0;iceTick(0);},bark:()=>playS('foxbark',0,1.25,.3,0,1,.6)},fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
   update(t,dt){
     tNow=t;U.uTime.value=t;sky.position.copy(rig.position);
     // ---- lytt ----
@@ -1009,6 +1012,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
     if(S.whistle>.3){aur.wave=Math.min(1.6,aur.wave+dt*1.2);if(Math.random()<dt*3)aurSurge(.6);}
     if(AURX.uPink.value>.6)discover('whistle');if(AURX.uRed.value>.6||AURX.uYel.value>.6)discover('vowel');
     const h0=.36+aur.hue*.35,c1=hueCol(h0,.85,.5),c2=hueCol(h0+.06+aur.hue*.3,.75,.42),c3=hueCol(.8+aur.hue*.25,.7,.42);
+    if(korn){korn.DU.uCol.value.copy(c1);korn.DU.uCol2.value.copy(c3);}
     curtains.forEach((c,i)=>{c.u.uE.value=aur.e*c.gain*(1+.15*Math.sin(t*.4+c.ph));c.u.uWave.value=aur.wave;c.u.uC1.value.copy(c1);c.u.uC2.value.copy(c2);c.u.uC3.value.copy(c3);
       c.u.uSurge.value=((aur.surge+i*.13)%1.6)-.2;c.u.uSurgeA.value=aur.surgeA;});
     corU.uCor.value=aur.cor*.9;corU.uC1.value.copy(c1);corU.uC3.value.copy(c3);
@@ -1051,7 +1055,9 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
       if(snP[i*3+1]<-2)snP[i*3+1]+=20;
       for(const k of [0,2]){if(snP[i*3+k]>22)snP[i*3+k]-=44;if(snP[i*3+k]<-22)snP[i*3+k]+=44;}
     }
-    snG.attributes.position.needsUpdate=true;snow.position.set(cx,cy-3,cz);snow.visible=indoor<.5;
+    snG.attributes.position.needsUpdate=true;snow.position.set(cx,cy-3,cz);snow.visible=!korn&&indoor<.5;
+    if(korn){const K=korn.U;K.uC.value.set(cx,cy,cz);K.uF.value.copy(gz);K.uWind.value=wind;K.uSing.value=S.high*(1-indoor);K.uHum.value=S.low*(1-indoor);K.uPitch.value=S.pitch01;
+      korn.points.visible=indoor<.5;korn.step(dt,t);}
     snow.material.size=.11+wind*.05;
     mists.forEach((m,i)=>{m.m.position.y=m.y0+Math.sin(t*.07+m.ph)*.4;m.m.rotation.y+=dt*.01*(i%2?1:-1);m.m.material.opacity=.42+.12*Math.sin(t*.1+m.ph)-wind*.25;});
 

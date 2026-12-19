@@ -91,6 +91,7 @@ button.on,button:active{background:rgba(110,231,255,.28);border-color:var(--acc)
 <script src="lib/GLTFLoader.js"></script>
 <script src="lib/SkeletonUtils.js"></script>
 <script src="ear.js"></script>
+<script src="korn.js"></script>
 <script src="nordlys.js"></script>
 <script src="havdypet.js"></script>
 <script src="vinter.js"></script>
@@ -599,7 +600,7 @@ function discover(id){
   W.found.add(id);W.got++;hud();toast(d.icon+' '+d.text,4);if(W.ear)W.ear.mute(.9);sfxCollect();
   if(W.got>=W.total&&!W.done){W.done=true;const w=W;setTimeout(()=>{if(W!==w)return;if(W.ear)W.ear.mute(2);sfxDone();celebrate();toast('🏆 Hele dalen er våken',5);},1800);}
 }
-const X={T,C,TAU,clamp,causticTex,parallaxDust,glowTex,glowSprite,std,bas,rig,head,AU,toast,discover,starField,cabinKit,toneEnv,noiseTick,say,pxScale,STATE,brake:()=>brakeF,setSlow:v=>{slowF=v;}};
+const X={T,C,TAU,clamp,renderer,causticTex,parallaxDust,glowTex,glowSprite,std,bas,rig,head,AU,toast,discover,starField,cabinKit,toneEnv,noiseTick,say,pxScale,STATE,brake:()=>brakeF,setSlow:v=>{slowF=v;}};
 const worlds=[
   {name:'Nordlysekko',icon:'🌌',build:()=>buildNordlys(X)},
   {name:'Vinterlandsby',icon:'🏘️',build:()=>buildVinter(X)},
