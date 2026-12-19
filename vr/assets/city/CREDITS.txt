@@ -8,3 +8,4 @@ bryggen_fasader.jpg
 - Lisens: CC BY-SA 3.0, https://creativecommons.org/licenses/by-sa/3.0/
 - Endringer: 12 gavler er perspektivkorrigert og satt sammen til et teksturatlas (tools/city/facades.py).
   Atlaset deles under samme lisens (CC BY-SA 3.0).
+- bryggen_fasader_n.jpg er avledet av det samme atlaset (relieff, tools/city/relief.py), samme lisens.

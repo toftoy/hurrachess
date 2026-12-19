@@ -426,3 +426,8 @@ meta = {'name': name, 'half': half, 'G': G, 'step': step, 'terr': base64.b64enco
 json.dump(meta, open(OUT + name + '.json', 'w'), separators=(',', ':'))
 import os
 print('json', os.path.getsize(OUT + name + '.json') // 1024, 'kB  tekstur', os.path.getsize(OUT + name + '_g.jpg') // 1024, 'kB')
+
+# Bryggen: rydd fremste rad (fotofasadene) til rektangler kant i kant langs kaia
+if name == 'bryggen':
+    import subprocess, os
+    subprocess.run([sys.executable, '-I', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'frontrow.py'), OUT + name + '.json'], check=True)

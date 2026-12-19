@@ -132,7 +132,7 @@ function beamT(a,b,w,t,side,col){/* bjelke fra a til b, w bredde langs side, t t
   boxT(c,X,S,N,col);}
 const WHITE=[.9,.88,.83];let schoolB=null;
 /* fotofasader (Bryggen-fronten): rektangel + trekant per gavl, uv inn i atlaset (6x2 celler, veggen t<.62, gavlen over) */
-const FP=[],FU=[],FN=[],TE=.62;
+const FP=[],FU=[],FN=[],FT=[],FS=[],TE=.62;
 const shade=(c,k)=>[c[0]/255*k,c[1]/255*k,c[2]/255*k];
 D.b.forEach((B,bi)=>{
   if(B.w+B.h>40&&B.W<4)return; /* master og piper */
@@ -170,7 +170,18 @@ D.b.forEach((B,bi)=>{
     const photo=B.fa!=null;
     if(photo){const u=-Ld-.05,col=B.fa%6,row=Math.floor(B.fa/6),uvA=(sx,t)=>[(col+.004+sx*.992)/6,1-(row+1-t)/2];
       const C=[[-Wd,B.b,0,0],[Wd,B.b,1,0],[Wd,eave,1,TE],[-Wd,eave,0,TE],[0,eave+rh,.5,1]];
-      [[0,1,2],[0,2,3],[3,2,4]].forEach(tr=>tr.forEach(k=>{const c=C[k],p=P(u,c[0],c[1]),q=uvA(c[2],c[3]);FP.push(p.x,p.y,p.z);FU.push(q[0],q[1]);FN.push(-ax,0,-az);}));}
+      const sx=.992/6/B.W,sy=TE/2/Math.max(1,eave-B.b);
+      [[0,1,2],[0,2,3],[3,2,4]].forEach(tr=>tr.forEach(k=>{const c=C[k],p=P(u,c[0],c[1]),q=uvA(c[2],c[3]);FP.push(p.x,p.y,p.z);FU.push(q[0],q[1]);FN.push(-ax,0,-az);FT.push(-az,0,ax);FS.push(sx,sy);}));
+      /* takutstikk foran gavlen: takflate, mørk underside, endebord og hvite vindskier som stikker ut foran fotoet */
+      const OV=.6,ue=-Ld-OV,vE=Wd+.2,yE=top-rh*vE/Wd,dn=-.17,SOF=[.1,.085,.07],rk=[rc[0]*.6,rc[1]*.6,rc[2]*.6];
+      [-1,1].forEach(sd=>{
+        const q=[P(-Ld+.05,0,top+.03),P(ue,0,top+.03),P(ue,sd*vE,yE+.03),P(-Ld+.05,sd*vE,yE+.03)];
+        quadT(...q,rk);quadT(P(-Ld,0,top+dn),P(ue,0,top+dn),P(ue,sd*vE,yE+dn),P(-Ld,sd*vE,yE+dn),SOF);
+        quadT(P(-Ld,sd*vE,yE+.03),P(ue,sd*vE,yE+.03),P(ue,sd*vE,yE+dn),P(-Ld,sd*vE,yE+dn),SOF);
+        const e0=P(ue-.03,sd*(vE+.03),yE-.08),e1=P(ue-.03,0,top+.07),S=V3().subVectors(e1,e0).normalize();
+        beamT(e0,e1,.36,.07,V3().crossVectors(S,A),WHITE);});
+      /* sokkel av stein langs foten */
+      boxT(P(-Ld-.09,0,B.b+.1),A.clone().multiplyScalar(.1),V3(0,.22,0),Vv.clone().multiplyScalar(Wd+.02),[.25,.245,.235]);}
     [-1,1].forEach(e=>{if(photo&&e<0)return;const u=e*(Ld+.06);
       [-1,1].forEach(sd=>{beamT(P(u,sd*(Wd+.18),eave-.15),P(u,0,top+.12),.32,.08,A,WHITE);
         beamT(P(u,sd*(Wd-.05),B.b+.4),P(u,sd*(Wd-.05),eave),.22,.1,Vv,WHITE);});});
@@ -301,11 +312,26 @@ const trim=new T.Mesh(trimG,new T.MeshLambertMaterial({vertexColors:true,side:T.
 if(FP.length){
   const fT=new T.TextureLoader().load('assets/city/'+name+'_fasader.jpg');fT.encoding=T.sRGBEncoding;fT.anisotropy=8;
   const fg=new T.BufferGeometry();fg.setAttribute('position',new T.Float32BufferAttribute(FP,3));fg.setAttribute('uv',new T.Float32BufferAttribute(FU,2));fg.setAttribute('normal',new T.Float32BufferAttribute(FN,3));
-  /* dagslysfoto i blåtimen: dempet diffus + varmt flomlys nedenfra (emissiv), som på de andre Bryggen-husene */
-  const fm=new T.MeshLambertMaterial({map:fT,emissiveMap:fT,emissive:C(0xffc890)});
-  fm.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying float vY;').replace('#include <begin_vertex>','#include <begin_vertex>\nvY=uv.y;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying float vY;')
-      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance*=.42*(1.-smoothstep(.15,.95,fract(vY*2.)));\ndiffuseColor.rgb*=.8;');};
+  fg.setAttribute('aT',new T.Float32BufferAttribute(FT,3));fg.setAttribute('aS',new T.Float32BufferAttribute(FS,2));
+  /* relieff fra fotoet (tools/city/relief.py): R,G tangentnormal, B høyde. Parallakse (vinduene ligger 12 cm inne, ulikt for hvert øye),
+     normal per piksel og flomlys nedenfra som treffer karmer og bordkanter. Dagslysfoto i blåtimen: dempet diffus + varmt emissivt flomlys. */
+  const rT=new T.TextureLoader().load('assets/city/'+name+'_fasader_n.jpg');rT.anisotropy=8;
+  const fm=new T.MeshPhongMaterial({map:fT,emissiveMap:fT,emissive:C(0xffc890),shininess:8,specular:C(0x0c0c0c)});
+  const sw=c=>c.replace(/vUv/g,'pUv');
+  fm.onBeforeCompile=sh=>{sh.uniforms.uRel={value:rT};
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 aT;attribute vec2 aS;varying vec3 vVT,vTv;varying vec2 vS;varying float vY;')
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+      {vec3 wP=(modelMatrix*vec4(transformed,1.)).xyz,Vw=cameraPosition-wP,Nw=cross(aT,vec3(0.,1.,0.));
+       vVT=vec3(dot(Vw,aT),Vw.y,dot(Vw,Nw));vTv=(viewMatrix*vec4(aT,0.)).xyz;vS=aS;vY=uv.y;}`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uRel;varying vec3 vVT,vTv;varying vec2 vS;varying float vY;vec2 pUv;vec3 gNt;float gH;')
+      .replace('#include <map_fragment>',`{vec3 v=normalize(vVT);vec2 off=v.xy/max(v.z,.3)*vS*.12;
+        float h=texture2D(uRel,vUv).b;pUv=vUv-off*(1.-h);h=texture2D(uRel,pUv).b;pUv=vUv-off*(1.-h);
+        vec3 r=texture2D(uRel,pUv).rgb;gH=r.b;gNt.xy=r.rg*2.-1.;gNt.z=sqrt(max(.05,1.-dot(gNt.xy,gNt.xy)));gNt=normalize(gNt);}
+      `+sw(T.ShaderChunk.map_fragment))
+      .replace('#include <normal_fragment_maps>',`{vec3 Tv=normalize(vTv);vec3 Bv=cross(normal,Tv);normal=normalize(Tv*gNt.x+Bv*gNt.y+normal*gNt.z);}`)
+      .replace('#include <emissivemap_fragment>',sw(T.ShaderChunk.emissivemap_fragment)+`
+      {float ao=mix(.45,1.,smoothstep(.15,.65,gH));float fl=clamp(dot(gNt,normalize(vec3(0.,-.5,.87))),0.,1.)/.87;
+       totalEmissiveRadiance*=.46*(1.-smoothstep(.15,.95,fract(vY*2.)))*fl*fl*ao;diffuseColor.rgb*=.8*ao;}`);};
   scene.add(new T.Mesh(fg,fm));
 }
 /* Hellen skole: inngang med tak, opplyst glassdør og navneskilt på veggen som vender mot startpunktet */
