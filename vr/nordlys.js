@@ -26,7 +26,7 @@ function sn(x,y){
 const fbm=(x,y,o=4)=>{let a=1,f=1,s=0,n=0;for(let i=0;i<o;i++){s+=a*sn(x*f,y*f);n+=a;a*=.5;f*=2.03;}return s/n;};
 
 /* ---------- landskap ---------- */
-const LAKE={x:-24,z:-30,r:14},CAB={x:14,z:-20};
+const LAKE={x:-24,z:-30,r:14},CAB={x:14,z:-20},WOLF={x:-43.3,z:-1.6};
 function Hb(x,z){
   const r=Math.hypot(x,z);
   let h=fbm(x*.011+3.1,z*.011-1.7,4)*7+fbm(x*.045+7,z*.045,2)*.9;
@@ -310,7 +310,7 @@ const circles=[],trees=[];
   while(trees.length<520&&tries++<9000){
     const a=R()*TAU,d=13+Math.pow(R(),.8)*240,x=Math.cos(a)*d,z=Math.sin(a)*d;
     if(Math.hypot(x-LAKE.x,z-LAKE.z)<LAKE.r+6)continue;
-    if(Math.hypot(x-CAB.x,z-CAB.z)<13)continue;
+    if(Math.hypot(x-CAB.x,z-CAB.z)<13||Math.hypot(x-WOLF.x,z-WOLF.z)<11)continue;
     if(Math.hypot(x,z-6)<16)continue;
     const dens=fbm(x*.02+11,z*.02-5,3);
     if(dens<-.05+(d>110?-.25:0))continue;
@@ -340,7 +340,7 @@ function rockGeo(sd){seed=sd;const g=mergeV(new T.IcosahedronGeometry(1,2)),p=g.
   g.setAttribute('color',new T.Float32BufferAttribute(col,3));return g;}
 {const dm=new T.Object3D(),rm=new T.MeshStandardMaterial({vertexColors:true,roughness:.85});
  [0,1,2].forEach(v=>{const list=[];for(let k=0;k<26;k++){const a=R()*TAU,d=rr(7,110),x=Math.cos(a)*d,z=Math.sin(a)*d;
-     if(Math.hypot(x-LAKE.x,z-LAKE.z)<LAKE.r+2||Math.hypot(x-CAB.x,z-CAB.z)<9||Math.hypot(x,z-6)<4)continue;list.push([x,z,rr(.35,1.4)*(R()<.12?2.2:1)]);}
+     if(Math.hypot(x-LAKE.x,z-LAKE.z)<LAKE.r+2||Math.hypot(x-CAB.x,z-CAB.z)<9||Math.hypot(x-WOLF.x,z-WOLF.z)<7||Math.hypot(x,z-6)<4)continue;list.push([x,z,rr(.35,1.4)*(R()<.12?2.2:1)]);}
    const m=new T.InstancedMesh(rockGeo(300+v*5),rm,list.length);m.castShadow=true;m.receiveShadow=true;
    list.forEach(([x,z,s],i)=>{dm.position.set(x,H(x,z)-.1*s,z);dm.rotation.set(0,R()*TAU,0);dm.scale.set(s*rr(.8,1.3),s,s*rr(.8,1.3));dm.updateMatrix();m.setMatrixAt(i,dm.matrix);if(s>.6)circles.push({x,z,r:s*.9});});
    scene.add(m);});
@@ -708,6 +708,7 @@ const DISC=[
   {id:'holo',icon:'✨',text:'Nordlysreven står fram av lys',hint:'Syng mot det islagte vannet'},
   {id:'herd',icon:'🦌',text:'Reinflokken lytter til deg',hint:'Syng lyst for flokken i glenna'},
   {id:'husky',icon:'🐕',text:'Hunden hyler med deg',hint:'Gå til hytta og syng for hunden'},
+  {id:'wolves',icon:'🐺',text:'Ulvene svarer deg',hint:'Snu deg til venstre og hold en lang tone mot høyden'},
   {id:'whistle',icon:'🌸',text:'Rosa nordlys: du plystret',hint:'Plystre mot himmelen'},
   {id:'vowel',icon:'🎨',text:'Fargene følger vokalene',hint:'Syng «ooo», så «iii»'},
   {id:'clicks',icon:'💥',text:'Nordlyset gnistrer',hint:'Smatt eller klikk med tunga, raskt'}
@@ -746,7 +747,7 @@ const xU={uTime:U.uTime,uLit:{value:new Float32Array(XN).fill(1e6)},uScale:X.pxS
 // små gårder i liene, mørke vinduer som tennes
 const houses=[];
 {
-  const bodyCols=[[.42,.09,.07],[.62,.42,.16],[.8,.78,.72],[.42,.09,.07]];
+  const bodyCols=[[.42,.09,.07],[.62,.42,.16],[.56,.55,.52],[.42,.09,.07]];
   const houseGeo=body=>{const pos=[],col=[],idx=[];
   const quad=(a,b,c,d,cl)=>{const o=pos.length/3;[a,b,c,d].forEach(p=>{pos.push(...p);col.push(...cl);});idx.push(o,o+1,o+2,o,o+2,o+3);};
   // enhetshus: 5 x 3 x 4 (x,y,z), saltak langs x, front mot +z
@@ -768,7 +769,7 @@ const houses=[];
   let tries=0;
   while(houses.length<8&&tries++<4000){
     const a=R()*TAU,d=rr(38,80),x=Math.cos(a)*d,z=Math.sin(a)*d;
-    if(Math.hypot(x-LAKE.x,z-LAKE.z)<LAKE.r+10||Math.hypot(x-CAB.x,z-CAB.z)<20||Math.hypot(x,z-6)<25)continue;
+    if(Math.hypot(x-LAKE.x,z-LAKE.z)<LAKE.r+10||Math.hypot(x-CAB.x,z-CAB.z)<20||Math.hypot(x-WOLF.x,z-WOLF.z)<16||Math.hypot(x,z-6)<25)continue;
     if(Math.abs(x)<12&&z<0&&d<60)continue;
     const sl=Math.max(Math.abs(H(x+3,z)-H(x-3,z)),Math.abs(H(x,z+3)-H(x,z-3)));if(sl>2.2)continue;
     if(houses.some(h=>Math.hypot(h.x-x,h.z-z)<16))continue;
@@ -860,6 +861,7 @@ function updHolo(t,dt,voice){
 
 /* ---------- dyr: reinflokk i glenna og husky ved hytta (Quaternius, CC0) ---------- */
 const herd=[],HERD={x:2,z:-40,r:14};let husky=null;
+const wolves=[];let wolfSing=0,wolfCool=0;
 function animalRig(gl,scale){
   const o=T.SkeletonUtils.clone(gl.scene);o.scale.setScalar(scale);
   o.traverse(n=>{if(n.isMesh||n.isSkinnedMesh){n.castShadow=true;n.frustumCulled=false;if(n.material){n.material=n.material.clone();n.material.roughness=.9;n.material.metalness=0;}}});
@@ -887,6 +889,12 @@ function sizeTo(o,h){o.updateMatrixWorld(true);const b=new T.Box3(),v=V3();
   const greyish=gl=>{gl.scene.traverse(n=>{if(n.material&&n.material.color){const c=n.material.color,l=c.r*.3+c.g*.59+c.b*.11;c.lerp(new T.Color(l,l,l*1.04),.45).multiplyScalar(.9);}});return gl;};
   L.load('assets/stag.glb',gl=>spawnHerd(greyish(gl),2,2.05),undefined,()=>{});
   L.load('assets/deer.glb',gl=>spawnHerd(greyish(gl),3,1.6),undefined,()=>{});
+  /* ulveflokk på høyden til venstre for start (Quaternius, CC0, via @netforge/asset-library-files) */
+  L.load('assets/wolf.glb',gl=>{gl.scene.traverse(n=>{if(n.material&&n.material.color)n.material.color.multiplyScalar(.82);});
+    for(let i=0;i<3;i++){const a=animalRig(gl,1);sizeTo(a.o,(i?.86:.95)*rr(.97,1.03));
+      const an=i*2.1+.4,x=WOLF.x+Math.cos(an)*rr(1.5,3.5),z=WOLF.z+Math.sin(an)*rr(1.5,3.5);a.o.position.set(x,ground(x,z),z);scene.add(a.o);
+      const bones=['Neck1','Neck2','Neck3','Head'].map(n=>a.o.getObjectByName(n));
+      wolves.push(Object.assign(a,{x,z,yaw:R()*TAU,state:'roam',timer:rnd(2,8),tx:x,tz:z,sp:0,look:0,howl:0,howlT:-1,bones,i}));}},undefined,()=>{});
   L.load('assets/husky.glb',gl=>{const a=animalRig(gl,1);sizeTo(a.o,.92);
     const x=CAB.x-3,z=CAB.z+6;a.o.position.set(x,ground(x,z),z);scene.add(a.o);
     husky=Object.assign(a,{x,z,yaw:0,state:'rest',home:{x,z},sp:0,singT:0,howlCool:0});},undefined,()=>{});
@@ -895,10 +903,12 @@ function animalsClap(){
   herd.forEach(a=>{const dx=a.x-rig.position.x,dz=a.z-rig.position.z,d=Math.hypot(dx,dz)||1;if(d>70)return;
     a.state='flee';a.timer=rnd(2.2,3.2);a.tx=a.x+dx/d*22;a.tz=a.z+dz/d*22;});
   if(husky&&husky.state!=='rest'){husky.state='startle';husky.timer=.8;}
+  wolves.forEach(w=>{const dx=w.x-rig.position.x,dz=w.z-rig.position.z,d=Math.hypot(dx,dz)||1;if(d>80)return;
+    w.state='flee';w.timer=rnd(2.5,3.5);w.howlT=-1;w.tx=w.x+dx/d*26;w.tz=w.z+dz/d*26;});
 }
-function howl(x,z){
+function howl(x,z,wolf){
   if(!AU.ctx)return;
-  if(SND.howl){ear&&ear.mute(6.9);playS('howl',(Math.random()<.5?0:7),6.8,.3,panTo(x,z),rnd(1.12,1.25),.6);return;}
+  if(SND.howl){ear&&ear.mute(6.9);playS('howl',(Math.random()<.5?0:7),6.8,wolf?.42:.3,panTo(x,z),wolf?rnd(.9,1.02):rnd(1.12,1.25),wolf?.85:.6);return;}
   ear&&ear.mute(3.2);const c=AU.ctx,t=c.currentTime,o=c.createOscillator(),o2=c.createOscillator(),f=c.createBiquadFilter(),g=c.createGain(),v=c.createOscillator(),vg=c.createGain();
   o.type='sawtooth';o2.type='sine';f.type='bandpass';f.Q.value=2.2;
   const f0=rnd(380,440);[o,o2].forEach(q=>{q.frequency.setValueAtTime(f0*.8,t);q.frequency.linearRampToValueAtTime(f0*1.35,t+.7);q.frequency.linearRampToValueAtTime(f0*1.25,t+2);q.frequency.linearRampToValueAtTime(f0*.9,t+2.7);});
@@ -928,6 +938,28 @@ function updAnimals(t,dt,voice){
     a.sp+=(spd-a.sp)*Math.min(1,dt*3);a.x+=Math.sin(a.yaw)*a.sp*dt;a.z+=Math.cos(a.yaw)*a.sp*dt;
     a.o.position.set(a.x,ground(a.x,a.z),a.z);a.o.rotation.y=a.yaw;
     if(dP<120)animPlay(a,anim,dt);
+  });
+  /* ulvene: lytter når du synger, hyler etter hverandre når tonen er lang nok, flykter for klapp */
+  wolfCool-=dt;const dW=Math.hypot(WOLF.x-px,WOLF.z-pz);
+  wolfSing=voice>.28&&dW<120?wolfSing+dt:Math.max(0,wolfSing-dt*1.5);
+  if(wolves.length&&wolfSing>2.2&&wolfCool<=0&&wolves.every(w=>w.state!=='flee')){wolfCool=20;wolfSing=0;
+    wolves.forEach((w,k)=>{w.howlT=k?rnd(1.2,2.4)*k:0;});}
+  wolves.forEach(w=>{const dP=Math.hypot(w.x-px,w.z-pz);let anim='Idle',spd=0;w.timer-=dt;
+    if(w.howlT>=0){w.howlT-=dt;if(w.howlT<0&&w.howlT>-dt*1.5){howl(w.x,w.z,true);w.howl=5.5;if(w.i===0)setTimeout(()=>discover('wolves'),1500);}}
+    w.howl=Math.max(0,w.howl-dt);
+    if(w.state==='flee'){anim='Gallop';spd=7.5;turnTo(w,w.tx,w.tz,dt,5);if(w.timer<=0){w.state='away';w.timer=rnd(18,26);}}
+    else if(w.state==='away'){anim='Idle_2';if(w.timer<=0){w.state='roam';w.tx=WOLF.x+rnd(-3,3);w.tz=WOLF.z+rnd(-3,3);w.timer=99;}}
+    else{
+      w.look+=((voice>.2&&dP<120||w.howl>0?1:0)-w.look)*Math.min(1,dt*1.5);
+      if(w.look>.4||w.howl>0){turnTo(w,px,pz,dt,1.4);anim='Idle';}
+      else if(Math.hypot(w.tx-w.x,w.tz-w.z)>1){anim='Walk';spd=1.2;turnTo(w,w.tx,w.tz,dt,2.5);}
+      else{anim=Math.sin(t*.17+w.i*2)>0?'Idle_2':'Idle_2_HeadLow';if(w.timer<=0){w.timer=rnd(5,12);const an=R()*TAU,d=rr(1,5);w.tx=WOLF.x+Math.cos(an)*d;w.tz=WOLF.z+Math.sin(an)*d;}}
+    }
+    w.sp+=(spd-w.sp)*Math.min(1,dt*3);w.x+=Math.sin(w.yaw)*w.sp*dt;w.z+=Math.cos(w.yaw)*w.sp*dt;
+    w.o.position.set(w.x,ground(w.x,w.z),w.z);w.o.rotation.y=w.yaw;
+    if(dP<150){animPlay(w,anim,dt);
+      /* hylestilling: nakke og hode bøyes bakover (ingen hyleklipp i modellen) */
+      const k=sstep(0,.6,Math.min(w.howl,5.5-w.howl+.6));if(k>0)w.bones.forEach((b,j)=>{if(b)b.rotation.x+=k*[.5,.42,.32,.4][j];});}
   });
   if(husky){const h=husky,dP=Math.hypot(h.x-px,h.z-pz);let anim='Idle',spd=0;h.howlCool-=dt;
     h.singT=voice>.3?h.singT+dt:Math.max(0,h.singT-dt*2);
@@ -977,7 +1009,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
   onTap(){if(!mic&&!micAsk&&!w.fake){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,
-  debug:{SND,owl,korn,sfx:{owl:()=>owlCall(),howl:()=>howl(CAB.x,CAB.z),ice:()=>{iceT=0;iceTick(0);},bark:()=>playS('foxbark',0,1.25,.3,0,1,.6)},fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
+  debug:{SND,owl,korn,wolves,WOLF,sfx:{owl:()=>owlCall(),howl:()=>howl(CAB.x,CAB.z),ice:()=>{iceT=0;iceTick(0);},bark:()=>playS('foxbark',0,1.25,.3,0,1,.6)},fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
   update(t,dt){
     tNow=t;U.uTime.value=t;sky.position.copy(rig.position);
     // ---- lytt ----
