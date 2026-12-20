@@ -50,13 +50,15 @@ scene.add(new T.AmbientLight(C(0x404860),.25));
 
 let terrM;
 /* høyden i terrengets hjørnepunkter (sjø senket, bakken under kaidekket senket), og eksakt høyde på trekantene (samme diagonal som meshet) */
-/* bilveier skjærer/fyller terrenget: hjørnepunkter innen bredde/2+2,3 m fra en bilvei får veiens høyde −.18 (nærmeste vei vinner) */
+/* bilveier skjærer/fyller terrenget: hjørnepunkter innen bredde/2 + fortau + 1,15 rute fra en bilvei (så ingen trekant som berører veien eller fortauet heller inn over dem) får veiens høyde −.18 (nærmeste vei vinner) */
 const RO=new Float32Array(G*G).fill(NaN),RD=new Float32Array(G*G).fill(1e9);
-if(D.roads&&QS.get('veier')!=='0')D.roads.forEach(([kind,w,f,yy,br])=>{if(kind>1||br||!yy)return;const R=w/2+2.3;
+if(D.roads&&QS.get('veier')!=='0')D.roads.forEach(([kind,w,f,yy,br])=>{if(kind>1||br||!yy)return;const R=w/2+1.9+step*1.15;
   for(let i=0;i<f.length-2;i+=2){const ax=f[i]/10,az=f[i+1]/10,bx=f[i+2]/10,bz=f[i+3]/10,ya=yy[i/2]/100,yb=yy[i/2+1]/100,ex=bx-ax,ez=bz-az,l2=ex*ex+ez*ez||1;
     const i0=Math.max(0,Math.floor((Math.min(ax,bx)-R+half)/step)),i1=Math.min(G-1,Math.ceil((Math.max(ax,bx)+R+half)/step)),j0=Math.max(0,Math.floor((Math.min(az,bz)-R+half)/step)),j1=Math.min(G-1,Math.ceil((Math.max(az,bz)+R+half)/step));
     for(let j=j0;j<=j1;j++)for(let k=i0;k<=i1;k++){const x=-half+k*step,z=-half+j*step,t=Math.min(1,Math.max(0,((x-ax)*ex+(z-az)*ez)/l2)),d=Math.hypot(x-ax-ex*t,z-az-ez*t);
-      const n=j*G+k;if(d<R&&d<RD[n]){RD[n]=d;RO[n]=ya+(yb-ya)*t-.18;}}}});
+      const n=j*G+k,yv=ya+(yb-ya)*t-.18;if(d>=R)continue;
+      /* nær veien (veibredde+fortau+.5 m): laveste vei vinner, så ingen vei får terreng opp gjennom seg; lenger ut: nærmeste vei */
+      if(d<w/2+2.4){if(RD[n]>=0||yv<RO[n]){RD[n]=-1;RO[n]=yv;}}else if(RD[n]>=0&&d<RD[n]){RD[n]=d;RO[n]=yv;}}}});
 function vtxH(x,z){let y=H(x,z);{const k=Math.round((x+half)/step),j=Math.round((z+half)/step);if(k>=0&&j>=0&&k<G&&j<G&&!isNaN(RO[j*G+k])&&y>=.12)y=RO[j*G+k];}if(y<.12)y=-.8;if(Q&&y>-.5){const dk=Q.deck(x,z);if(dk>-90)y=Math.min(y,dk-.3);}return y;}
 function Ht(x,z){const fx=clamp((x+half)/step,0,G-1.001),fz=clamp((z+half)/step,0,G-1.001),ix=Math.floor(fx),iz=Math.floor(fz),ax=fx-ix,az=fz-iz;
   const X=-half+ix*step,Z=-half+iz*step,ha=vtxH(X,Z),hb=vtxH(X+step,Z),hc=vtxH(X,Z+step),hd=vtxH(X+step,Z+step);
@@ -212,16 +214,17 @@ if(D.roads&&QS.get('veier')!=='0'){
       .replace('#include <project_vertex>','#include <project_vertex>\nvR=aR;vDd=length(mvPosition.xyz);');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 varying vec4 vR;varying float vDd;
-float rh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
+float rh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rh(i),rh(i+vec2(1,0)),f.x),mix(rh(i+vec2(0,1)),rh(i+vec2(1,1)),f.x),f.y);}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
       {float u=vR.x,w=vR.z,k=floor(vR.w+.5),x=(vR.y-.5)*w,ax=abs(x);
        float nf=1.-smoothstep(10.,40.,vDd),ln=1.-smoothstep(30.,110.,vDd);
-       float g1=rh(floor(vec2(u,x)*16.));
+       float g1=.5*vn(vec2(u,x)*7.)+.5*vn(vec2(u,x)*2.3+17.);
        vec2 sp=vec2(u,x)*.7,si=floor(sp),sf=fract(sp);sf=sf*sf*(3.-2.*sf);
        float g2=mix(mix(rh(si),rh(si+vec2(1,0)),sf.x),mix(rh(si+vec2(0,1)),rh(si+vec2(1,1)),sf.x),sf.y);
        vec3 c;
        if(k<1.5){ /* asfalt, kantstein, stiplet midtstripe på hovedveier */
-         c=vec3(.042,.043,.047)*mix(1.,.88+.24*g1,nf)*(.9+.2*g2);
+         c=vec3(.042,.043,.047)*mix(1.,.9+.2*g1,nf)*(.92+.16*g2);
          if(k<.5)c=mix(c,vec3(.42,.4,.33),step(ax,.07)*step(.55,fract(u/6.))*ln);}
        else if(k<2.5){ /* heller 60x40 cm */
          vec2 q=vec2(u/.6,x/.4);vec2 f=abs(fract(q)-.5);float gap=step(.46,max(f.x,f.y));
