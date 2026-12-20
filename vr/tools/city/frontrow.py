@@ -46,5 +46,6 @@ for i in info:
     b['a'] = [round(float(n[0]), 4), round(float(n[1]), 4)]
     b['W'] = round(W, 2); b['L'] = round(D, 2)
     print(b['fa'], 'W %.1f D %.1f flytt %.1f m' % (W, D, fit((i['s0'] + i['s1']) / 2) - i['f']))
-# andre hus som stikker inn foran den nye fronten: skyv punktene deres bak kailinjen
+# kailinjen til byen.js (kaidekk, pullerter, lykter): u = x·a, s = x·s_, fronten er u = c0*s²+c1*s+c2
+d['quay'] = {'a': [float(a[0]), float(a[1])], 'c': [float(v) for v in c], 's0': float(info[0]['s0']), 's1': float(info[-1]['s1'])}
 json.dump(d, open(p, 'w'), separators=(',', ':'))

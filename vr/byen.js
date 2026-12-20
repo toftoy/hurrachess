@@ -19,7 +19,19 @@ function H(x,z){
   return (HG[i]*(1-ax)+HG[i+1]*ax)*(1-az)+(HG[i+G]*(1-ax)+HG[i+G+1]*ax)*az;
 }
 const SEA=0;
-const ground=(x,z)=>Math.max(H(x,z),SEA+.15);
+/* kaia foran Bryggen (fra tools/city/frontrow.py): u=x·a, s=x·s', fronten er u=f(s). E = avstand ut til vannkanten, Y = kaihøyde */
+const Q=D.quay?(()=>{const q=D.quay,ax=q.a[0],az=q.a[1],sx=-az,sz=ax,f=s=>(q.c[0]*s+q.c[1])*s+q.c[2];
+  const sA=Math.floor(q.s0-14),N=Math.ceil(q.s1+14-sA)+1,E0=new Float32Array(N),Y0=new Float32Array(N),E=new Float32Array(N),Y=new Float32Array(N);
+  const at=(s,d)=>{const u=f(s)-d;return [ax*u+sx*s,az*u+sz*s];};
+  for(let i=0;i<N;i++){const s=sA+i;for(let d=1;d<90;d+=.25){const [x,z]=at(s,d);if(H(x,z)<.12){E0[i]=d;break;}}
+    if(E0[i]){let m=0;for(let d=3;d<=7;d++){const [x,z]=at(s,E0[i]-d);m+=H(x,z)/5;}Y0[i]=m;}}
+  for(let i=0;i<N;i++){let m=0,ok=E0[i]>0;for(let k=-3;k<=3;k++){const e=E0[Math.min(N-1,Math.max(0,i+k))];if(!e)ok=false;m=Math.max(m,e);}E[i]=ok?m:0;}
+  for(let i=0;i<N;i++){let a=0,n=0,b=0,nb=0;for(let k=-5;k<=5;k++){const j=Math.min(N-1,Math.max(0,i+k));if(E[j]){a+=E[j];n++;b+=Y0[j];nb++;}}if(E[i])E[i]=a/n+.6;Y[i]=Math.max(.5,b/nb);}
+  const lerp=(A,t)=>{const i=Math.floor(t),k=t-i;return A[i]*(1-k)+A[i+1]*k;};
+  const deck=(x,z,m=0)=>{const s=x*sx+z*sz,t=s-sA;if(t<0||t>=N-1)return -99;const e=lerp(E,t);if(E[Math.floor(t)]===0||E[Math.floor(t)+1]===0)return -99;
+    const d=f(s)-(x*ax+z*az);return d>e-11+m&&d<e?lerp(Y,t)+.06:-99;};
+  return {ax,az,sx,sz,f,sA,N,E,Y,at,deck};})():null;
+const ground=(x,z)=>Math.max(H(x,z),SEA+.15,Q?Q.deck(x,z):-99);
 
 const scene=new T.Scene();
 /* blåtime: lys horisont i vest, mørkere oppover */
@@ -36,13 +48,14 @@ scene.add(new T.HemisphereLight(C(0x7286b8),C(0x3a3428),.62));
 const moon=new T.DirectionalLight(C(0xb8c8ec),.42);moon.position.set(-300,420,-200);scene.add(moon);
 scene.add(new T.AmbientLight(C(0x404860),.25));
 
+let terrM;
 /* ---------- terreng med malt bakketekstur, og en kant som går ut i tåka ---------- */
 {
   const gT=new T.TextureLoader().load('assets/city/'+name+'_g.jpg');gT.encoding=T.sRGBEncoding;gT.anisotropy=8;
   const EXT=1600,N=G+2,pos=new Float32Array(N*N*3),uv=new Float32Array(N*N*2);
   const cx=i=>i===0?-half-EXT:i===N-1?half+EXT:-half+(i-1)*step;
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=cx(i),z=cx(j),k=j*N+i;
-    let y=H(x,z);if(y<.12)y=-.8;if(i===0||j===0||i===N-1||j===N-1)y=y>1?y*.9+6:-.5;
+    let y=H(x,z);if(y<.12)y=-.8;if(Q&&y>-.5){const dk=Q.deck(x,z);if(dk>-90)y=Math.min(y,dk-.3);}if(i===0||j===0||i===N-1||j===N-1)y=y>1?y*.9+6:-.5;
     pos[k*3]=x;pos[k*3+1]=y;pos[k*3+2]=z;uv[k*2]=clamp((x+half)/(2*half),0,1);uv[k*2+1]=1-clamp((z+half)/(2*half),0,1);}
   const idx=[];for(let j=0;j<N-1;j++)for(let i=0;i<N-1;i++){const a=j*N+i,b=a+1,c=a+N,d=c+1;idx.push(a,c,b,b,c,d);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('uv',new T.BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
@@ -53,14 +66,23 @@ scene.add(new T.AmbientLight(C(0x404860),.25));
       const g=(i,j)=>gr[(j%f)*(f+1)+(i%f)];nz[y*128+x]+=amp*((g(ix,iy)*(1-sm(ax))+g(ix+1,iy)*sm(ax))*(1-sm(ay))+(g(ix,iy+1)*(1-sm(ax))+g(ix+1,iy+1)*sm(ax))*sm(ay));}}
   for(let k=0;k<128*128;k++){const v=Math.min(255,Math.max(0,(nz[k]/1.875-.5)*260+128+(Math.random()-.5)*50));im.data[k*4]=im.data[k*4+1]=im.data[k*4+2]=v;im.data[k*4+3]=255;}
   dx.putImageData(im,0,0);const dT=new T.CanvasTexture(dc);dT.wrapS=dT.wrapT=T.RepeatWrapping;
-  const m=new T.MeshLambertMaterial({map:gT});
-  m.onBeforeCompile=sh=>{sh.uniforms.uDet={value:dT};
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWp;varying float vNy;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;vNy=objectNormal.y;');
-    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uDet;varying vec3 vWp;varying float vNy;')
+  const m=new T.MeshLambertMaterial({map:gT});terrM=m;
+  m.onBeforeCompile=sh=>{sh.uniforms.uDet={value:dT};sh.uniforms.uCob={value:name==='bryggen'?1:0};
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWp;varying float vNy,vDd;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;vNy=objectNormal.y;vDd=length(mvPosition.xyz);');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uDet;uniform float uCob;varying vec3 vWp;varying float vNy,vDd;')
       .replace('#include <map_fragment>',`#include <map_fragment>
-      {float dd=length(vWp-cameraPosition);float k=1.-smoothstep(25.,90.,dd);
+      /* vannfarge i bakketeksturen over havnivå (strandkant, kaidekk) blir stein */
+      {vec3 c=diffuseColor.rgb;if(c.b>c.r*1.8&&vWp.y>.05)diffuseColor.rgb=vec3(.12,.116,.108);}
+      {float dd=vDd; /* cameraPosition finnes ikke i Lambert (r128) */float k=1.-smoothstep(25.,90.,dd);
        float a=texture2D(uDet,vWp.xz/2.3).r,b=texture2D(uDet,vWp.xz/11.).r;
        diffuseColor.rgb*=mix(1.,.72+.56*a,.55*k)*mix(1.,.8+.4*b,.6)*.85;
+       /* brostein nær kameraet der bakken er malt som stein (grå, lite metning, flat) */
+       {vec3 dc=diffuseColor.rgb;float l=dot(dc,vec3(.333)),sat=max(dc.r,max(dc.g,dc.b))-min(dc.r,min(dc.g,dc.b));
+        float pav=uCob*(1.-smoothstep(6.,15.,dd))*step(.05,l)*step(l,.3)*step(sat,.05)*smoothstep(.95,.99,vNy);
+        vec2 q=mat2(.8,-.6,.6,.8)*vWp.xz*vec2(1./.17,1./.15);float row=floor(q.y);q.x+=fract(sin(row*91.7)*437.5);vec2 id=floor(q),f=fract(q)-.5;
+        float tone=fract(sin(dot(id,vec2(12.9898,78.233)))*43758.5);vec2 g=abs(f)*vec2(1.+.12*tone,1.06-.1*tone);
+        float e=pow(pow(g.x,3.)+pow(g.y,3.),1./3.),gap=smoothstep(.36,.47,e);
+        diffuseColor.rgb*=mix(1.,(.75+.28*tone)*(1.-.38*gap)*(1.04-.3*e*e),pav);}
        /* bratte skråninger og kaikanter: mørk stein, svakt murt mønster nederst */
        float st=smoothstep(.95,.82,vNy);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.155,.15)*(.75+.5*a)*(.85+.15*step(.5,fract(vWp.y*2.5))),st*(1.-smoothstep(4.,9.,vWp.y)));}`);};
   const terr=new T.Mesh(g,m);scene.add(terr);
@@ -173,7 +195,7 @@ D.b.forEach((B,bi)=>{
       const sx=.992/6/B.W,sy=TE/2/Math.max(1,eave-B.b);
       [[0,1,2],[0,2,3],[3,2,4]].forEach(tr=>tr.forEach(k=>{const c=C[k],p=P(u,c[0],c[1]),q=uvA(c[2],c[3]);FP.push(p.x,p.y,p.z);FU.push(q[0],q[1]);FN.push(-ax,0,-az);FT.push(-az,0,ax);FS.push(sx,sy);}));
       /* takutstikk foran gavlen: takflate, mørk underside, endebord og hvite vindskier som stikker ut foran fotoet */
-      const OV=.6,ue=-Ld-OV,vE=Wd+.2,yE=top-rh*vE/Wd,dn=-.17,SOF=[.1,.085,.07],rk=[rc[0]*.6,rc[1]*.6,rc[2]*.6];
+      const OV=.6,ue=-Ld-OV,vE=Wd+.2,yE=top-rh*vE/Wd,dn=-.17,SOF=[.1,.085,.07],rk=[rc[0]*.42,rc[1]*.42,rc[2]*.42];
       [-1,1].forEach(sd=>{
         const q=[P(-Ld+.05,0,top+.03),P(ue,0,top+.03),P(ue,sd*vE,yE+.03),P(-Ld+.05,sd*vE,yE+.03)];
         quadT(...q,rk);quadT(P(-Ld,0,top+dn),P(ue,0,top+dn),P(ue,sd*vE,yE+dn),P(-Ld,sd*vE,yE+dn),SOF);
@@ -307,6 +329,37 @@ float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
 }`);
 };
 const walls=new T.Mesh(wallG,wallM);scene.add(walls);
+/* ---------- kaia: dekk i samme materiale som bakken (skjuler den hakkete strandkanten), kaimur, kantstein, pullerter og lyktestolper ---------- */
+if(Q){
+  const {E,Y,N,sA,at}=Q,dp=[],du=[],di=[],uvOf=(x,z)=>[clamp((x+half)/(2*half),0,1),1-clamp((z+half)/(2*half),0,1)];
+  const DARK=[.09,.085,.08],GRAN=[.25,.245,.235];
+  for(let i=0;i<N;i++){const y=Y[i]+.06,e=E[i]||.01;const [ux,uz]=at(sA+i,e-12.5);[[e-11],[e]].forEach(([d])=>{const [x,z]=at(sA+i,d);dp.push(x,y,z);du.push(...uvOf(ux,uz));});
+    if(i<N-1&&E[i]&&E[i+1]){const k=i*2;di.push(k,k+1,k+2,k+1,k+3,k+2);
+      const P=(j,d,yy)=>{const [x,z]=at(sA+j,d);return V3(x,yy,z);},y1=Y[i+1]+.03;
+      quadT(P(i,E[i],y),P(i+1,E[i+1],y1),P(i+1,E[i+1],-1.3),P(i,E[i],-1.3),DARK);
+      quadT(P(i,E[i]-.38,y+.07),P(i+1,E[i+1]-.38,y1+.07),P(i+1,E[i+1]+.02,y1+.07),P(i,E[i]+.02,y+.07),GRAN);
+      quadT(P(i,E[i]-.38,y),P(i+1,E[i+1]-.38,y1),P(i+1,E[i+1]-.38,y1+.07),P(i,E[i]-.38,y+.07),GRAN);
+      quadT(P(i,E[i]+.02,y+.07),P(i+1,E[i+1]+.02,y1+.07),P(i+1,E[i+1]+.02,y),P(i,E[i]+.02,y),GRAN);
+      const a=at(sA+i,E[i]-.15),b=at(sA+i+1,E[i+1]-.15);addSeg(a[0],a[1],b[0],b[1]);}}
+  /* endene av dekket: en kort mur ned til vannet */
+  for(let i=0;i<N;i++){if(!E[i])continue;const pe=i===0||!E[i-1],ne=i===N-1||!E[i+1];if(!pe&&!ne)continue;
+    const P=d=>{const [x,z]=at(sA+i,d);return [x,z];},[x0,z0]=P(E[i]-11),[x1,z1]=P(E[i]);quadT(V3(x0,Y[i]+.03,z0),V3(x1,Y[i]+.03,z1),V3(x1,-1.3,z1),V3(x0,-1.3,z0),DARK);}
+  const dg=new T.BufferGeometry();dg.setAttribute('position',new T.Float32BufferAttribute(dp,3));dg.setAttribute('uv',new T.Float32BufferAttribute(du,2));dg.setIndex(di);dg.computeVertexNormals();
+  scene.add(new T.Mesh(dg,terrM));
+  /* pullerter og lyktestolper (dreide profiler, instansiert) */
+  const lathe=(pts,seg)=>new T.LatheGeometry(pts.map(([r,y])=>new T.Vector2(r,y)),seg);
+  const iron=new T.MeshLambertMaterial({color:C(0x1d2124)});
+  const bol=[],lam=[];
+  for(let s=8;s<N-8;s+=15){const i=Math.round(s);if(E[i]){const [x,z]=at(sA+i,E[i]-1.2);lam.push([x,z,Y[i]+.03]);}}
+  for(let s=4;s<N-4;s+=6.5){const i=Math.round(s);if(!E[i])continue;const [x,z]=at(sA+i,E[i]-.55);if(lam.some(l=>Math.hypot(l[0]-x,l[1]-z)<2))continue;bol.push([x,z,Y[i]+.1]);}
+  const inst=(geo,mat,list,sc)=>{const m=new T.InstancedMesh(geo,mat,list.length),o=new T.Object3D();list.forEach((p,k)=>{o.position.set(p[0],p[2]+(sc||0),p[1]);o.rotation.y=Math.atan2(Q.ax,Q.az);o.updateMatrix();m.setMatrixAt(k,o.matrix);});scene.add(m);return m;};
+  inst(lathe([[0,0],[.17,0],[.17,.07],[.13,.11],[.115,.42],[.15,.47],[.155,.53],[.1,.6],[.0,.63]],10),iron,bol);
+  inst(lathe([[0,0],[.17,0],[.17,.35],[.12,.42],[.075,.6],[.06,3.2],[.08,3.26],[.05,3.32],[0,3.33]],8),iron,lam);
+  inst(lathe([[0,0],[.1,0],[.19,.48],[.0,.48]],4),new T.MeshBasicMaterial({color:C(0xffd39a)}),lam,3.33);
+  inst(lathe([[0,0],[.24,0],[.24,.05],[.05,.3],[.03,.42],[0,.44]],4),iron,lam,3.81);
+  bol.concat(lam).forEach(p=>{const r=.2;addSeg(p[0]-r,p[1],p[0]+r,p[1]);addSeg(p[0],p[1]-r,p[0],p[1]+r);});
+  lam.forEach(p=>D.lamps.push([p[0],p[1],3.6]));
+}
 const trimG=new T.BufferGeometry();trimG.setAttribute('position',new T.Float32BufferAttribute(TP,3));trimG.setAttribute('normal',new T.Float32BufferAttribute(TN,3));trimG.setAttribute('color',new T.Float32BufferAttribute(TC,3));
 const trim=new T.Mesh(trimG,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));scene.add(trim);
 if(FP.length){
@@ -380,16 +433,18 @@ const roofs=new T.Mesh(roofG,new T.MeshLambertMaterial({vertexColors:true}));sce
 /* ---------- gatelys: glød i lyktene og lyse flekker på bakken (én Points-sky + én mesh) ---------- */
 {
   const n=D.lamps.length,p=new Float32Array(n*3);
-  D.lamps.forEach((l,i)=>{p[i*3]=l[0];p[i*3+1]=H(l[0],l[1])+5.2;p[i*3+2]=l[1];});
+  D.lamps.forEach((l,i)=>{p[i*3]=l[0];p[i*3+1]=ground(l[0],l[1])+(l[2]||5.2);p[i*3+2]=l[1];});
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));
   const m=new T.ShaderMaterial({uniforms:{uTex:{value:glowTex('255,214,150')},uPx:pxScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:'uniform float uPx;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(.4*uPx/-mv.z,1.5,40.);gl_Position=projectionMatrix*mv;}',
     fragmentShader:'uniform sampler2D uTex;void main(){vec4 t=texture2D(uTex,gl_PointCoord);gl_FragColor=vec4(t.rgb*t.a*1.3,1.);}'});
   const pts=new T.Points(g,m);pts.frustumCulled=false;scene.add(pts);
   /* lysflekker: én kvadrat per lykt, drapert flatt like over bakken */
-  const q=[],uv=[],ix=[];D.lamps.forEach((l,i)=>{const y=H(l[0],l[1])+.08,s=5.5;[[-1,-1],[1,-1],[1,1],[-1,1]].forEach(([a,b])=>{q.push(l[0]+a*s,H(l[0]+a*s*.7,l[1]+b*s*.7)+.12,l[1]+b*s);uv.push((a+1)/2,(b+1)/2);});ix.push(i*4,i*4+2,i*4+1,i*4,i*4+3,i*4+2);});
-  const pg=new T.BufferGeometry();pg.setAttribute('position',new T.Float32BufferAttribute(q,3));pg.setAttribute('uv',new T.Float32BufferAttribute(uv,2));pg.setIndex(ix);
-  const pm=new T.MeshBasicMaterial({map:glowTex('255,200,130'),transparent:true,opacity:.3,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2});
+  const q=[],uv=[],ix=[],vc=[],M=5;D.lamps.forEach((l,i)=>{const s=5.5,o=i*M*M;
+    for(let b=0;b<M;b++)for(let a=0;a<M;a++){const u=a/(M-1),v=b/(M-1),x=l[0]+(u*2-1)*s,z=l[1]+(v*2-1)*s,g=ground(x,z),w=g>.2;q.push(x,(w?g:ground(l[0],l[1]))+.22,z);uv.push(u,v);vc.push(w,w,w);}
+    for(let b=0;b<M-1;b++)for(let a=0;a<M-1;a++){const k=o+b*M+a;ix.push(k,k+M,k+1,k+1,k+M,k+M+1);}});
+  const pg=new T.BufferGeometry();pg.setAttribute('position',new T.Float32BufferAttribute(q,3));pg.setAttribute('uv',new T.Float32BufferAttribute(uv,2));pg.setAttribute('color',new T.Float32BufferAttribute(vc,3));pg.setIndex(ix);
+  const pm=new T.MeshBasicMaterial({map:glowTex('255,200,130'),vertexColors:true,transparent:true,opacity:.3,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2});
   scene.add(new T.Mesh(pg,pm));
 }
 
@@ -401,7 +456,7 @@ const credit=D.credit,told=[];
 return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:{bloom:.75},
   move:{speed:3.4,flight:false,ground:(x,z)=>ground(x,z)+1.7,limit:half*1.5,collide:collideCity},
   help:(name==='bryggen'?'Bryggen i Bergen, bygd fra åpne kartdata. ':'Området rundt Hellen skole, bygd fra åpne kartdata. ')+'Gå med «Gå»-knappen eller ved å gå på stedet. Finn 8 stjerner ved kjente bygg. Kart: '+credit+(name==='bryggen'?' Fasadene på kairekka: «Bryggen panorama» av Petr Šmerkl (Wikimedia Commons, CC BY-SA 3.0), bearbeidet.':''),
-  debug:{D,H,walls,roofs},
+  debug:{D,H,walls,roofs,Q},
   /* lyd: fjern bybrus, vind, båtplask nær sjøen og måker i ulike retninger */
   audioLayer(){
     const c=AU.ctx,out=c.createGain();out.gain.value=0;out.connect(AU.master);
