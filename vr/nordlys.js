@@ -691,7 +691,32 @@ function startMic(){
     X.say('Mikrofonen er på. Dalen lytter.',6000);
   }).catch(e=>{if(gen!==micGen)return;micAsk=false;AU.micErr=(e&&e.name)||'feil';const nm=(e&&e.name)||'feil',no=nm==='NotFoundError';micTried=/NotAllowed|NotFound|Security/.test(nm);X.toast(no?'🎤 Fant ingen mikrofon. Trykk på skjermen for å klappe.':'🎤 Fikk ikke mikrofonen. Trykk på skjermen for å klappe.',5);X.say(no?'Fant ingen mikrofon. Trykk på skjermen for å klappe.':'Fikk ikke mikrofon ('+nm+'). Sjekk Innstillinger › Safari › Mikrofon og last siden på nytt. Trykk på skjermen for å klappe.',10000);});
 }
-let micGen=0,micTried=false;
+let micGen=0,micTried=false,noMicHW=!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+/* modus uten stemme: se opp mot himmelen = lys tone (fargen følger retningen), se litt ned på snøen = nynning, trykk = klapp */
+const gv={low:0,high:0,vt:0,told:false},gd=V3();
+function gazeVoice(dt){
+  X.head.getWorldDirection(gd);gd.negate();
+  const up=gd.y>.4,down=gd.y<-.22&&gd.y>-.72;
+  gv.high+=((up?.85:0)-gv.high)*Math.min(1,dt*1.5);gv.low+=((down?.85:0)-gv.low)*Math.min(1,dt*1.5);
+  gv.vt=(gv.high>.4||gv.low>.4)?gv.vt+dt:0;
+  if(!gv.told){gv.told=true;X.toast('Uten mikrofon: se opp = syng, se ned = nynn, trykk = klapp',6);}
+  const v=Math.max(gv.low,gv.high),pitch01=up?(Math.atan2(gd.x,gd.z)/TAU+.5):(down?.15:.5);
+  return Object.assign({},zero,{low:gv.low,high:gv.high,lvl:v*.5,loud:v*.5,pitch01,voiced:v>.4,active:v>.2,voicedTime:gv.vt,events:fakeQ.splice(0),silent:(w._fs=(v>.05?0:(w._fs||0)+dt))});
+}
+/* øre-måler nederst i synsfeltet: viser hva dalen hører (dyp/lys og hold-tonen-ring) */
+const emC=document.createElement('canvas');emC.width=256;emC.height=64;const emT=new T.CanvasTexture(emC);
+const emS=new T.Sprite(new T.SpriteMaterial({map:emT,transparent:true,depthTest:false,depthWrite:false,fog:false,toneMapped:false,opacity:.75}));
+emS.scale.set(.72,.18,1);emS.position.set(0,-1.05,-2.6);emS.renderOrder=1002;let emK='',emDt=0;
+function earMeter(dt){
+  emDt+=dt;if(emDt<.1)return;emDt=0;
+  const lo=Math.round((S.low||0)*8),hi=Math.round((S.high||0)*8),hold=Math.min(1,(S.voicedTime||0)/2.2),k=lo+','+hi+','+Math.round(hold*10);
+  emS.visible=(lo+hi>0)||hold>0;if(k===emK)return;emK=k;
+  const x=emC.getContext('2d');x.clearRect(0,0,256,64);x.fillStyle='rgba(6,12,28,.55)';x.fillRect(0,8,256,48);
+  const bar=(x0,n,col)=>{for(let i=0;i<8;i++){x.fillStyle=i<n?col:'rgba(255,255,255,.12)';x.fillRect(x0+i*12,20+(7-i)*2,9,24-(7-i)*2);}};
+  bar(10,lo,'#4fe3c1');bar(150,hi,'#b48cff');
+  x.strokeStyle='rgba(255,255,255,.2)';x.lineWidth=5;x.beginPath();x.arc(128,32,16,0,TAU);x.stroke();
+  x.strokeStyle='#ffd75e';x.beginPath();x.arc(128,32,16,-Math.PI/2,-Math.PI/2+hold*TAU);x.stroke();emT.needsUpdate=true;
+}
 function stopMic(){micGen++;micAsk=false;if(mic){mic.st.getTracks().forEach(t=>t.stop());try{mic.src.disconnect();mic.z.disconnect();}catch(e){}mic=null;ear=null;}AU.micLevel=-1;}
 
 /* ---------- tilstand ---------- */
@@ -1011,7 +1036,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
   onStart(){startMic();if(AU.ctx){auReady=true;}},
   onTap(){if(!mic&&!micAsk&&!w.fake&&!micTried){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
-  fake:null,
+  fake:null,headObjects:[emS],
   debug:{SND,owl,korn,wolves,WOLF,sfx:{owl:()=>owlCall(),howl:()=>howl(CAB.x,CAB.z),ice:()=>{iceT=0;iceTick(0);},bark:()=>playS('foxbark',0,1.25,.3,0,1,.6)},fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
   update(t,dt){
     tNow=t;U.uTime.value=t;sky.position.copy(rig.position);
@@ -1023,7 +1048,9 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
       if(mic.zeroT>4&&!mic.warned){mic.warned=true;if(AU.ctx.state!=='running')AU.ctx.resume().catch(()=>{});X.say('Mikrofonen gir ingen lyd. Trykk på skjermen én gang.',8000);}
       if(mic.zeroT>12&&mic.warned!==2){mic.warned=2;const tr=mic.st.getAudioTracks()[0];X.say('Fortsatt stille fra mikrofonen ('+(tr?tr.readyState:'?')+', lyd: '+AU.ctx.state+'). Last siden på nytt.',10000);}
       S=ear.process(mic.buf,dt);if(fakeQ.length)S.events=S.events.concat(fakeQ.splice(0));}
+    else if(micTried||noMicHW){S=gazeVoice(dt);} /* uten mikrofon: blikket synger */
     else{S=Object.assign({},zero,{events:fakeQ.splice(0),silent:(w._fs=(w._fs||0)+dt)});}
+    earMeter(dt);
     handleEvents(S.events,t);
     singCool-=dt;
     const voice=Math.max(S.low,S.high);
