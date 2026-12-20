@@ -721,6 +721,8 @@ meta = {'name': name, 'half': half, 'G': G, 'step': step, 'terr': base64.b64enco
         'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters, 'roads': roads, 'signals': signals, 'crossings': crossings, 'bays': bays, 'stops': stops, 'shelters': shelters, 'rails': rails, 'shops': shops,
         'credit': 'Kartverket (høydedata DTM 1 m, CC BY 4.0) · Overture Maps Foundation / © OpenStreetMap-bidragsytere (ODbL)' + (' · Statens vegvesen NVDB (NLOD)' if nv else '')}
 json.dump(meta, open(OUT + name + '.json', 'w'), separators=(',', ':'))
+if os.path.exists(name + '_hz.npy'):  # fjernterreng (horizon.py)
+    import subprocess; subprocess.run([sys.executable, '-I', os.path.join(os.path.dirname(os.path.abspath(__file__)), 'horizon.py'), name, 'add', OUT + name + '.json'], check=True)
 import os
 print('json', os.path.getsize(OUT + name + '.json') // 1024, 'kB  tekstur', os.path.getsize(OUT + name + '_g.jpg') // 1024, 'kB')
 
