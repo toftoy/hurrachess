@@ -70,7 +70,7 @@ Live: https://toftoy.github.io/hurrachess/vr/ (GitHub Pages fra `main`, push til
 - Lyd appen selv spiller (ekko, klokker) må ikke trigge øret: kall `ear.mute(sek)`, som fryser tilstand i stedet for å nullstille den.
 - Bloom: terskel .68 og mørk snø. Lys snø + hemi > .5 blåser ut alt.
 - Skyggekart: `autoUpdate=false`, oppdateres annenhver frame. Sopp kaster ikke skygge (for mange trekanter).
-- Adaptiv pixel ratio: senkes med .25 hvis snitt-frametid > 1/52 s, økes etter 8 s god ytelse. `?pr=1` låser.
+- Adaptiv pixel ratio: senkes med .25 hvis snitt-frametid > 1/52 s, økes etter 8 s god ytelse. `?pr=1` låser. Hjelper ikke en senking (frametiden faller < 10 %), settes PR tilbake og HUD-en viser «tak N? strømsparing». Strømsparingsmodus på iPhone låser Safari til 30 fps, og da sank PR før helt til 1. Byene har testbrytere: `?veier=0`, `?relieff=0` og `?brostein=0`.
 - Trekantbudsjett: ca. 470k ved start og 950k i VR etter full vekst (to øyne). Hold det der eller lavere.
 - Hologram av skinnet modell: `MeshBasicMaterial` har ikke `objectNormal` i r128 (bare med envmap), og normalene etter skinning var ubrukelige. Regn normalen i fragment-shaderen med `cross(dFdx(v),dFdy(v))` (`material.extensions={derivatives:true}`). Bruk additiv blending med kun FrontSide og lav styrke, ellers blir det en mettet hvit klatt. Varm farge gir kontrast mot det turkise nordlyset.
 - `setColorAt` multipliserer med vertex-fargene. Hus med snøtak trenger egen geometri per husfarge, ellers blir snøen rød.
