@@ -769,7 +769,7 @@ return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:
         const n=2+Math.floor(Math.random()*4);for(let i=0;i<n;i++)setTimeout(()=>AU.ctx&&toneEnv(d,'sawtooth',1500+Math.random()*200,950,.28,.035,9),i*230);}
     }};
   },
-  onEnter(){window.__vr&&window.__vr.setYaw(S0[2]);toast(name==='bryggen'?'Bryggen i blåtimen':'Hellen i blåtimen',3);},
+  startYaw:S0[2],onEnter(){toast(name==='bryggen'?'Bryggen i blåtimen':'Hellen i blåtimen',3);},
   update(t,dt){
     /* navnet på stedet når du nærmer deg en stjerne */
     const rp=rig.position;D.orbs.forEach((o,i)=>{if(o[2]&&!told[i]&&Math.hypot(rp.x-o[0],rp.z-o[1])<28){told[i]=1;toast('📍 '+o[2],4);}});
