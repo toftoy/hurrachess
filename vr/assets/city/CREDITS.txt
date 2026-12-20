@@ -1,6 +1,8 @@
 Kartdata
 - Terreng og overflatehøyder: Kartverket, DTM/DOM 1 m (CC BY 4.0).
 - Bygninger, veier, vann og arealbruk: Overture Maps Foundation / © OpenStreetMap-bidragsytere (ODbL).
+- Bilveier (3D-senterlinjer, felt, broer) og gangfelt: inneholder data under norsk lisens for offentlige data (NLOD)
+  tilgjengeliggjort av Statens vegvesen (NVDB), https://data.norge.no/nlod/no/2.0
 
 bryggen_fasader.jpg
 - Bearbeidet utsnitt av «Bryggen panorama.JPG» av Petr Šmerkl (User:Sveter, Wikipedia), mars 2009,

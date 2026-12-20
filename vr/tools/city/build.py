@@ -477,6 +477,72 @@ for sg in ov['segment']:
                     y = ys
             e = [kind, roadW.get(cl, 4), [int(round(v * 10)) for q in xy for v in q], [int(round(v * 100)) for v in y], 1 if tag == 'b' else 0]
             roads.append(e)
+# ---------- NVDB (Statens vegvesen, NLOD): målte 3D-senterlinjer for bilveiene, antall felt, egne kjørebaner på firefeltsveier.
+# Finnes <navn>_nvdb.json (nvdb.py), erstatter den Overtures bilveier der de overlapper. Tunnel: Z mer enn 4 m under terrenget
+# (kuttes), bro: Z mer enn 2,5 m over (flagg 1). Gangfelt fra NVDB erstatter Overtures.
+import os, re
+nv = json.load(open(name + '_nvdb.json')) if os.path.exists(name + '_nvdb.json') else None
+nvCross = []
+if nv:
+    def nvpts(s):
+        p = np.array([list(map(float, q.split())) for q in re.search(r'\((.*)\)', s['geometri']['wkt']).group(1).split(',')])
+        return np.c_[p[:, 0] - e0, n0 - p[:, 1], p[:, 2]]
+    nvRoads, nvLines = [], []
+    for s in nv['net']:
+        tv = s.get('typeVeg'); lv = s.get('detaljnivå')
+        if tv == 'Gangfelt':
+            p = nvpts(s); L = float(np.hypot(*(p[-1, :2] - p[0, :2])))
+            if L < 2 or L > 30: continue
+            m = (p[0] + p[-1]) / 2
+            if abs(m[0]) > half or abs(m[1]) > half: continue
+            nvCross.append([round(m[0], 2), round(m[1], 2), round(float(m[2]), 2), round(math.atan2(p[-1, 1] - p[0, 1], p[-1, 0] - p[0, 0]) + math.pi / 2, 3), round(L, 1)])
+            continue
+        if tv not in ('Enkel bilveg', 'Kanalisert veg', 'Rampe', 'Gågate') or lv not in ('Vegtrase og kjørebane', 'Kjørebane'): continue
+        cat = ((s.get('vegsystemreferanse') or {}).get('vegsystem') or {}).get('vegkategori')
+        nf = len([f for f in (s.get('feltoversikt') or []) if re.match(r'^\d+[SK]?$', f)])
+        big = cat in ('E', 'R', 'F')
+        w = (nf * 3.25 + 1.0) if big and nf else (nf * 3.0 + .5 if nf else 3.5)
+        kind = 2 if tv == 'Gågate' else (0 if big and tv != 'Rampe' and nf >= 2 else 1)
+        p = nvpts(s)
+        # tett ut til maks 4 m
+        q = [p[0]]
+        for b in p[1:]:
+            n = int(np.ceil(np.hypot(*(b[:2] - q[-1][:2])) / 4)); a0 = q[-1]
+            for k in range(1, n + 1): q.append(a0 + (b - a0) * k / n)
+        p = np.array(q)
+        g = hAt(p[:, 0], p[:, 1]); dz = p[:, 2] - g
+        tag = np.where(dz < -4, 't', np.where(dz > 2.5, 'b', ''))
+        # broflagget utvides 2 punkter i hver ende, så brohodet kommer med
+        bi = np.where(tag == 'b')[0]
+        for i in bi:
+            for j in range(max(0, i - 2), min(len(tag), i + 3)):
+                if tag[j] == '': tag[j] = 'b'
+        i = 0
+        while i < len(p):
+            j = i
+            while j + 1 < len(p) and tag[j + 1] == tag[i]: j += 1
+            if tag[i] != 't' and j - i >= 1:
+                seg = p[max(0, i - (1 if i and tag[i - 1] != 't' else 0)):j + 1]
+                keep = (abs(seg[:, 0]) < half + 5) & (abs(seg[:, 1]) < half + 5)
+                if keep.sum() >= 2:
+                    seg = seg[np.argmax(keep):len(keep) - np.argmax(keep[::-1])]
+                    y = seg[:, 2].copy()
+                    if len(y) > 2:  # glatt litt (NVDB har trinn på 0,2 m)
+                        d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(seg[:, :2], axis=0).T))]); ys = y.copy()
+                        for k in range(1, len(y) - 1):
+                            ww = np.exp(-((d - d[k]) / 3) ** 2); ys[k] = (ww * y).sum() / ww.sum()
+                        y = ys
+                    nvRoads.append([kind, round(w, 1), [int(round(v * 10)) for q in seg[:, :2] for v in q], [int(round(v * 100)) for v in y], 1 if tag[i] == 'b' else 0, 1 if lv == 'Kjørebane' else 0])
+                    nvLines.append(LineString(seg[:, :2]))
+            i = j + 1
+    from shapely.ops import unary_union as _uu
+    cover = _uu(nvLines).buffer(7)
+    old = len(roads)
+    def covered(r):
+        ln = LineString(np.array(r[2]).reshape(-1, 2) / 10)
+        return ln.intersection(cover).length > .5 * ln.length
+    roads = [r for r in roads if r[0] >= 2 or not covered(r)] + nvRoads
+    print('NVDB bilveier', len(nvRoads), 'broer', sum(r[4] for r in nvRoads), 'Overture-bilveier fjernet', old + len(nvRoads) - len(roads), 'gangfelt', len(nvCross))
 # lyskryss og fotgjengerfelt: punkt på nærmeste bilvei, med retning og bredde
 carSegs = [(LineString(np.array(r[2]).reshape(-1, 2) / 10), r) for r in roads if r[0] < 2 and not r[4]]
 from shapely.strtree import STRtree as _STR
@@ -494,6 +560,7 @@ for p in ov['infrastructure']:
     yy = np.array(r[3]) / 100; dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.array(ln.coords), axis=0).T))])
     y = float(np.interp(t, dd, yy))
     (signals if c == 'traffic_signals' else crossings).append([round(q.x, 2), round(q.y, 2), round(y, 2), round(ang, 3), r[1]])
+if nvCross: crossings = nvCross
 print('lyskryss', len(signals), 'gangfelt', len(crossings))
 print('veier', len(roads), 'km', round(sum(LineString(np.array(r[2]).reshape(-1, 2) / 10).length for r in roads) / 1000, 1))
 
@@ -514,7 +581,7 @@ print('garasjeporter', ng)
 
 meta = {'name': name, 'half': half, 'G': G, 'step': step, 'terr': base64.b64encode(terr.tobytes()).decode(),
         'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters, 'roads': roads, 'signals': signals, 'crossings': crossings,
-        'credit': 'Kartverket (høydedata DTM 1 m, CC BY 4.0) · Overture Maps Foundation / © OpenStreetMap-bidragsytere (ODbL)'}
+        'credit': 'Kartverket (høydedata DTM 1 m, CC BY 4.0) · Overture Maps Foundation / © OpenStreetMap-bidragsytere (ODbL)' + (' · Statens vegvesen NVDB (NLOD)' if nv else '')}
 json.dump(meta, open(OUT + name + '.json', 'w'), separators=(',', ':'))
 import os
 print('json', os.path.getsize(OUT + name + '.json') // 1024, 'kB  tekstur', os.path.getsize(OUT + name + '_g.jpg') // 1024, 'kB')

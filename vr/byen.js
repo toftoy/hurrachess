@@ -1,5 +1,5 @@
 /* Byen: ekte steder i Bergen bygd fra åpne kartdata.
-   Terreng: Kartverket DTM 1 m (CC BY 4.0). Bygninger, veier, vann og trær: Overture Maps / OpenStreetMap (ODbL).
+   Terreng: Kartverket DTM 1 m (CC BY 4.0). Bygninger, veier, vann og trær: Overture Maps / OpenStreetMap (ODbL). Bilveier og gangfelt: Statens vegvesen NVDB (NLOD).
    Bryggen-fasadene (assets/city/bryggen_fasader.jpg): «Bryggen panorama» av Petr Šmerkl, Wikimedia Commons, CC BY-SA 3.0, bearbeidet (CC BY-SA 3.0).
    Dataene er forhåndsbehandlet til assets/city/<navn>.json og <navn>_g.jpg (malt bakketekstur).
    Bygningene lages her: vegger med vinduer i shaderen (etasjer á 3 m), saltak, valmtak, pulttak eller flatt tak.
@@ -169,7 +169,7 @@ if(D.roads&&QS.get('veier')!=='0'){
       quadR(L(A,S[i],hw,ya-h),L(B,S[i+1],hw,yb-h),L(B,S[i+1],-hw,yb-h),L(A,S[i],-hw,ya-h),6);
       if(u-lastP>18&&i>0){const g=Ht(A[0],A[1]);if(ya-h-g>2.5){lastP=u;const top=ya-h,hh=(top-g+1)/2;
         boxR(V3(A[0],top-hh,A[1]),V3(.45,0,0),V3(0,hh,0),V3(0,0,.45),6);}}}}
-  D.roads.forEach(([kind,w,f,yy,br])=>{
+  D.roads.forEach(([kind,w,f,yy,br,div])=>{
     const pts=[];for(let i=0;i<f.length;i+=2)pts.push([f[i]/10,f[i+1]/10]);
     const car=kind<2,ys=(car||br)&&yy?yy.map(v=>v/100):null;
     if(kind===4)w=Math.max(w,2.4);
@@ -179,7 +179,7 @@ if(D.roads&&QS.get('veier')!=='0'){
     const ends=[[pts[0],ys&&ys[0]],[pts[pts.length-1],ys&&ys[ys.length-1]]];
     if(car)ends.forEach(([c,y])=>disc(c,y,w/2,kind,w));
     /* fortau langs bilveier som er brede nok (ikke på broer) */
-    if((kind===0||(kind===1&&w>=5))&&!br){const sw=1.9;ribbon(pts,ys,-w/2-sw,-w/2+.15,5,sw);ribbon(pts,ys,w/2-.15,w/2+sw,5,sw);
+    if((kind===0||(kind===1&&w>=5))&&!br&&!div){const sw=1.9;ribbon(pts,ys,-w/2-sw,-w/2+.15,5,sw);ribbon(pts,ys,w/2-.15,w/2+sw,5,sw);
       ends.forEach(([c,y])=>disc(c,y,w/2+sw,5,sw));}
   });
   /* gangfelt: hvite striper over veien, 3 m dype */
