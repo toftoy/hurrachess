@@ -659,7 +659,7 @@ const roofs=new T.Mesh(roofG,new T.MeshLambertMaterial({vertexColors:true}));sce
     fragmentShader:'uniform sampler2D uTex;void main(){vec4 t=texture2D(uTex,gl_PointCoord);gl_FragColor=vec4(t.rgb*t.a*1.3,1.);}'});
   const pts=new T.Points(g,m);pts.frustumCulled=false;scene.add(pts);
   /* lysflekker: én kvadrat per lykt, drapert flatt like over bakken */
-  const q=[],uv=[],ix=[],vc=[],M=5;D.lamps.forEach((l,i)=>{const s=5.5,o=i*M*M;
+  const q=[],uv=[],ix=[],vc=[],M=4;D.lamps.forEach((l,i)=>{const s=5.5,o=i*M*M;
     for(let b=0;b<M;b++)for(let a=0;a<M;a++){const u=a/(M-1),v=b/(M-1),x=l[0]+(u*2-1)*s,z=l[1]+(v*2-1)*s,g=ground(x,z),w=g>.2;q.push(x,(w?g:ground(l[0],l[1]))+.22,z);uv.push(u,v);vc.push(w,w,w);}
     for(let b=0;b<M-1;b++)for(let a=0;a<M-1;a++){const k=o+b*M+a;ix.push(k,k+M,k+1,k+1,k+M,k+M+1);}});
   const pg=new T.BufferGeometry();pg.setAttribute('position',new T.Float32BufferAttribute(q,3));pg.setAttribute('uv',new T.Float32BufferAttribute(uv,2));pg.setAttribute('color',new T.Float32BufferAttribute(vc,3));pg.setIndex(ix);
@@ -668,7 +668,7 @@ const roofs=new T.Mesh(roofG,new T.MeshLambertMaterial({vertexColors:true}));sce
   /* lyktestolper (NVDB og OSM): stolpe med arm mot veien og lyshode; parklykter uten arm; lys i vaier/på vegg har ingen stolpe */
   const PL=D.lamps.filter(l=>l.length>=5&&l[4]!==1);
   if(PL.length){const o=new T.Object3D(),metal=new T.MeshLambertMaterial({color:C(0x5d6266)}),na=PL.filter(l=>l[4]===0).length;
-    const pole=new T.InstancedMesh(new T.CylinderGeometry(.055,.085,1,7).translate(0,.5,0),metal,PL.length),
+    const pole=new T.InstancedMesh(new T.CylinderGeometry(.055,.085,1,5,1,true).translate(0,.5,0),metal,PL.length),
       arm=new T.InstancedMesh(new T.BoxGeometry(1,.06,.06).translate(.5,0,0),metal,Math.max(1,na)),
       head=new T.InstancedMesh(new T.BoxGeometry(.55,.1,.22),new T.MeshBasicMaterial({color:C(0xffe4b8)}),PL.length);
     let ai=0;PL.forEach((l,i)=>{const a=l[3],A=l[4]===0?1.3:0,bx=l[0]-Math.cos(a)*A,bz=l[1]-Math.sin(a)*A,g=ground(bx,bz),h=l[2];
@@ -681,7 +681,7 @@ const roofs=new T.Mesh(roofG,new T.MeshLambertMaterial({vertexColors:true}));sce
     const quad=(a,b,c,d,dir,col)=>{let e1=V3().subVectors(b,a),e2=V3().subVectors(d,a),n=V3().crossVectors(e1,e2);if(n.dot(dir)<0){[b,d]=[d,b];n.negate();}n.normalize();
       const s=P.length/3;[a,b,c,d].forEach(p=>{P.push(p.x,p.y,p.z);N.push(n.x,n.y,n.z);Cc.push(...col);});I.push(s,s+1,s+2,s,s+2,s+3);};
     D.rails.forEach(([k,f])=>{const Q=[];for(let i=0;i<f.length;i+=2)Q.push([f[i]/10,f[i+1]/10]);
-      const pts=[];for(let i=0;i<Q.length-1;i++){const a=Q[i],b=Q[i+1],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));for(let j=0;j<n;j++)pts.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);}
+      const pts=[];for(let i=0;i<Q.length-1;i++){const a=Q[i],b=Q[i+1],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/(k===2?2:4)));for(let j=0;j<n;j++)pts.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);}
       pts.push(Q[Q.length-1]);const Y=pts.map(p=>Ht(p[0],p[1]));let run=0;
       for(let i=0;i<pts.length-1;i++){const A=pts[i],B=pts[i+1],dx=B[0]-A[0],dz=B[1]-A[1],l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l,ya=Y[i],yb=Y[i+1];
         if(k<=1){const tb=k?.3:.12,tt=k?.1:.12,h=k?.82:.85;
