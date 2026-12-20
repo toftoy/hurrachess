@@ -18,7 +18,7 @@ function H(x,z){
   const fx=clamp((x+half)/step,0,G-1.001),fz=clamp((z+half)/step,0,G-1.001),ix=Math.floor(fx),iz=Math.floor(fz),ax=fx-ix,az=fz-iz,i=iz*G+ix;
   return (HG[i]*(1-ax)+HG[i+1]*ax)*(1-az)+(HG[i+G]*(1-ax)+HG[i+G+1]*ax)*az;
 }
-let sigLamps=null;const SEA=0,QS=new URLSearchParams(location.search); /* ?veier=0 ?relieff=0 ?brostein=0 for å finne hva som koster på telefonen */
+let sigLamps=null;const busStops=[];const SEA=0,QS=new URLSearchParams(location.search); /* ?veier=0 ?relieff=0 ?brostein=0 for å finne hva som koster på telefonen */
 /* kaia foran Bryggen (fra tools/city/frontrow.py): u=x·a, s=x·s', fronten er u=f(s). E = avstand ut til vannkanten, Y = kaihøyde */
 const Q=D.quay?(()=>{const q=D.quay,ax=q.a[0],az=q.a[1],sx=-az,sz=ax,f=s=>(q.c[0]*s+q.c[1])*s+q.c[2];
   const sA=Math.floor(q.s0-14),N=Math.ceil(q.s1+14-sA)+1,E0=new Float32Array(N),Y0=new Float32Array(N),E=new Float32Array(N),Y=new Float32Array(N);
@@ -135,7 +135,7 @@ D.water.forEach(w=>{const pts=[];for(let i=0;i<w.r.length;i+=2)pts.push(new T.Ve
 if(D.roads&&QS.get('veier')!=='0'){
   const RP=[],RA=[],RN=[],RI=[],MAXL=step*.7;
   /* lag: høyere tall vinner i kryss (bilvei over fortau, gangfelt over bilvei) */
-  const LIFT=[.11,.1,.07,.05,.075,.065,0,.125];
+  const LIFT=[.11,.1,.07,.05,.075,.065,0,.125,.105,.2];
   const terrY=(x,z)=>Math.max(Ht(x,z),Q?Q.deck(x,z)-.03:-99,SEA+.1);
   function dense(pts,ys){const P=[],Y=[];for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(l/MAXL));
       for(let k=0;k<n;k++){const t=k/n;P.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);if(ys)Y.push(ys[i]+(ys[i+1]-ys[i])*t);}}
@@ -206,6 +206,26 @@ if(D.roads&&QS.get('veier')!=='0'){
     disc(c,y0,r,kind,r*2,g);const sr=Math.max(...L.map(e=>e.sw?e.w/2+e.sw:0));if(sr)disc(c,y0,sr,5,1.9,g);});
   /* gangfelt: hvite striper over veien, 3 m dype */
   (D.crossings||[]).forEach(([x,z,y,a,w])=>{const dx=Math.cos(a),dz=Math.sin(a);ribbon([[x-dx*1.5,z-dz*1.5],[x+dx*1.5,z+dz*1.5]],[y,y],-w/2+.3,w/2-.3,7,w-.6);});
+  /* busslommer (asfalt utenfor kjørebanen, smalner av i endene, stiplet kantlinje) og holdeplasser (hevet plattform med kantstein og taktil stripe) */
+  function strip(p,fIn,fOut,s,kind){const n=p.length/3,P=[],base=RP.length/3;for(let i=0;i<n;i++)P.push([p[3*i],p[3*i+1]]);
+    const S=sides(P);let L=0;for(let i=1;i<n;i++)L+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);let u=0;const E=[];
+    for(let i=0;i<n;i++){if(i)u+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);const a=fIn(u,L),b=fOut(u,L),wd=Math.max(.01,b-a),o=s>0?[a,b]:[-b,-a],y=p[3*i+2]+LIFT[kind];
+      o.forEach((oo,k)=>{RP.push(P[i][0]+S[i][0]*oo,y,P[i][1]+S[i][1]*oo);RA.push(u,s>0?k:1-k,wd,kind);RN.push(0,1,0);});
+      E.push([P[i][0]+S[i][0]*s*a,P[i][1]+S[i][1]*s*a,y]);
+      if(i<n-1){const q=base+i*2;RI.push(q,q+1,q+2,q+1,q+3,q+2);}}
+    return {E,P,S,L};}
+  (D.bays||[]).forEach(b=>{const tp=b.b?12:8,dep=(u,L)=>3.2*Math.max(0,Math.min(1,u/tp,(L-u)/tp));
+    strip(b.p,()=>b.w/2-.25,(u,L)=>b.w/2+dep(u,L),b.s,8);
+    strip(b.p,(u,L)=>b.w/2+dep(u,L)-.1,(u,L)=>b.w/2+dep(u,L)+1.9,b.s,5);});
+  const stopSigns=[];
+  (D.stops||[]).forEach(st=>{const r=strip(st.p,()=>st.w/2+st.bd,()=>st.w/2+st.bd+2.4,st.s,9);
+    /* kantsteinsflate mot veien */
+    for(let i=0;i<r.E.length-1;i++){const A=r.E[i],B=r.E[i+1],y0=A[2]-LIFT[9]+LIFT[5]-.06,y1=B[2]-LIFT[9]+LIFT[5]-.06;
+      let a=V3(A[0],y0,A[1]),b=V3(B[0],y1,B[1]),c=V3(B[0],B[2],B[1]),d=V3(A[0],A[2],A[1]);
+      const nx=-(B[1]-A[1]),nz=B[0]-A[0],S=r.S[i],tow=-(st.s)*(S[0]*nx+S[1]*nz);if(tow<0){[a,b]=[b,a];[c,d]=[d,c];}quadR(a,b,c,d,9);}
+    const k=Math.min(r.E.length-1,Math.max(0,Math.round(r.E.length*.2))),S=r.S[k],o=st.s*(st.w/2+st.bd+.45);
+    stopSigns.push({x:r.P[k][0]+S[0]*o,z:r.P[k][1]+S[1]*o,y:r.E[k][2],a:Math.atan2(S[3],S[2]),n:st.n,rt:st.rt,s:st.s});
+    if(st.n)busStops.push([r.P[k][0],r.P[k][1],st.n]);});
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(RP,3));g.setAttribute('aR',new T.Float32BufferAttribute(RA,4));
   g.setAttribute('normal',new T.Float32BufferAttribute(RN,3));g.setIndex(RI);
   const m=new T.MeshLambertMaterial({color:0xffffff});
@@ -237,8 +257,16 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rh(i)
          vec2 q=vec2(u/.5,x/.5);vec2 f=abs(fract(q)-.5);float gap=step(.47,max(f.x,f.y));
          c=vec3(.17,.165,.155)*mix(1.,(.9+.2*rh(floor(q)))*(1.-.3*gap),nf);c=mix(c,vec3(.21,.205,.195),step(w*.5-.15,ax));}
        else if(k<6.5){c=vec3(.2,.2,.21);}  /* betong (broer) */
-       else{ /* gangfelt: hvite striper på tvers */
+       else if(k<7.5){ /* gangfelt: hvite striper på tvers */
          c=mix(vec3(.042,.043,.047),vec3(.5,.49,.45),step(.5,fract(x/1.))*ln);}
+       else if(k<8.5){ /* busslomme: asfalt med stiplet kantlinje mot kjørebanen (vR.y=0 er innerkanten) */
+         float xi=vR.y*w;c=vec3(.046,.047,.051)*mix(1.,.9+.2*g1,nf)*(.92+.16*g2);
+         c=mix(c,vec3(.42,.41,.37),step(.27,xi)*step(xi,.42)*step(.5,fract(u/3.))*ln);}
+       else{ /* holdeplass: lyse heller, granittkant og taktil stripe */
+         float xi=vR.y*w;vec2 q=vec2(u/.4,xi/.4);vec2 f=abs(fract(q)-.5);float gap=step(.47,max(f.x,f.y));
+         c=vec3(.2,.195,.185)*mix(1.,(.9+.2*rh(floor(q)))*(1.-.3*gap),nf);
+         c=mix(c,vec3(.24,.235,.225),step(xi,.18));
+         float tk=step(.45,xi)*step(xi,.95);c=mix(c,vec3(.3,.29,.27)*mix(1.,.8+.4*step(.5,fract(u/.05)),nf*(1.-smoothstep(4.,8.,vDd))),tk);}
        diffuseColor.rgb=c;}`);};
   scene.add(new T.Mesh(g,m));
   /* lyskryss: stolpe på høyre side med lyshode; rødt, gult og grønt skifter i takt (16 s) */
@@ -248,6 +276,45 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rh(i)
     mk(new T.CylinderGeometry(.06,.07,3.3,8).translate(0,1.65,0),new T.MeshLambertMaterial({color:C(0x2a2d30)}),0);
     mk(new T.BoxGeometry(.34,1.0,.28),new T.MeshLambertMaterial({color:C(0x1a1c1e)}),2.9);
     sigLamps=[[0xff2a1a,3.22],[0xffb020,2.9],[0x30ff70,2.58]].map(([c,dy])=>{const mat=new T.MeshBasicMaterial({color:C(c)});mat.userData.c=C(c);mk(new T.BoxGeometry(.2,.2,.32),mat,dy);return mat;});}
+  /* holdeplasskilt: stolpe med skilt (buss på blått og navnet), sanntidsskjerm der NVDB sier det finnes */
+  if(stopSigns.length){const cv=document.createElement('canvas'),CW=256,CH=160,cols=8,rows=Math.ceil(stopSigns.length/cols);cv.width=CW*cols;cv.height=CH*rows;const x2=cv.getContext('2d');
+    stopSigns.forEach((s,i)=>{const ox=(i%cols)*CW,oy=Math.floor(i/cols)*CH;
+      x2.fillStyle='#1d4f9a';x2.fillRect(ox,oy,CW,CH);x2.fillStyle='#f4f4f0';x2.fillRect(ox+8,oy+8,CW-16,CH-16);
+      x2.fillStyle='#1d4f9a';x2.fillRect(ox+16,oy+16,CW-32,92);
+      /* buss-piktogram */
+      x2.fillStyle='#fff';const bx=ox+CW/2-46,by=oy+30;x2.beginPath();x2.roundRect?x2.roundRect(bx,by,92,58,10):x2.rect(bx,by,92,58);x2.fill();
+      x2.fillStyle='#1d4f9a';for(let w=0;w<3;w++)x2.fillRect(bx+8+w*27,by+8,22,20);x2.fillRect(bx+6,by+50,16,10);x2.fillRect(bx+70,by+50,16,10);
+      x2.fillStyle='#16233a';let fs=34;x2.font='bold '+fs+'px sans-serif';while(x2.measureText(s.n).width>CW-30&&fs>14){fs-=2;x2.font='bold '+fs+'px sans-serif';}
+      x2.textAlign='center';x2.textBaseline='middle';x2.fillText(s.n||'Holdeplass',ox+CW/2,oy+132);});
+    const tex=new T.CanvasTexture(cv);tex.anisotropy=4;
+    const P=[],N=[],U=[],I=[];stopSigns.forEach((s,i)=>{const u0=(i%cols)/cols,u1=u0+1/cols,v1=1-Math.floor(i/cols)/rows,v0=v1-1/rows;
+      const ca=Math.cos(s.a),sa=Math.sin(s.a),W=.7,H=.44,y0=s.y+2.05;
+      [1,-1].forEach(f=>{const b=P.length/3,nx=ca*f,nz=sa*f,px=s.x+nx*.025,pz=s.z+nz*.025,ex=nz*W/2,ez=-nx*W/2;
+        /* skiltet står på tvers av veien (leses av bussen og folk langs fortauet), med trykk på begge sider */
+        P.push(px-ex,y0,pz-ez, px+ex,y0,pz+ez, px+ex,y0+H,pz+ez, px-ex,y0+H,pz-ez);for(let k=0;k<4;k++)N.push(nx,0,nz);
+        U.push(u0,v0,u1,v0,u1,v1,u0,v1);I.push(b,b+1,b+2,b,b+2,b+3);});});
+    const sg=new T.BufferGeometry();sg.setAttribute('position',new T.Float32BufferAttribute(P,3));sg.setAttribute('normal',new T.Float32BufferAttribute(N,3));sg.setAttribute('uv',new T.Float32BufferAttribute(U,2));sg.setIndex(I);
+    scene.add(new T.Mesh(sg,new T.MeshLambertMaterial({map:tex,emissive:C(0xffffff),emissiveMap:tex,emissiveIntensity:.28})));
+    const pole=new T.InstancedMesh(new T.CylinderGeometry(.035,.04,2.55,6).translate(0,1.27,0),new T.MeshLambertMaterial({color:C(0x8a8f94)}),stopSigns.length),o=new T.Object3D();
+    stopSigns.forEach((s,i)=>{o.position.set(s.x,s.y-.1,s.z);o.updateMatrix();pole.setMatrixAt(i,o.matrix);});scene.add(pole);
+    const rts=stopSigns.filter(s=>s.rt);if(rts.length){const c2=document.createElement('canvas');c2.width=256;c2.height=64;const y2=c2.getContext('2d');y2.fillStyle='#050505';y2.fillRect(0,0,256,64);
+      y2.fillStyle='#ffa21a';y2.font='bold 30px monospace';y2.textBaseline='middle';y2.fillText('20  2 min',12,33);
+      const rm=new T.InstancedMesh(new T.BoxGeometry(.06,.16,.6),[0,1,2,3,4,5].map(f=>f<2?new T.MeshBasicMaterial({map:new T.CanvasTexture(c2),color:C(0xbbbbbb)}):new T.MeshLambertMaterial({color:C(0x222426)})),rts.length);
+      rts.forEach((s,i)=>{o.position.set(s.x,s.y+1.62,s.z);o.rotation.set(0,-s.a,0);o.updateMatrix();rm.setMatrixAt(i,o.matrix);});scene.add(rm);}}
+  /* leskur: glassvegger, tak, benk og lys under taket */
+  const SH=D.shelters||[];
+  if(SH.length){const o=new T.Object3D(),n=SH.length;
+    const metal=new T.MeshLambertMaterial({color:C(0x30353a)}),glass=new T.MeshBasicMaterial({color:C(0x9cc3d6),transparent:true,opacity:.16,depthWrite:false,side:T.DoubleSide});
+    const im=(geo,mat,cnt)=>{const m=new T.InstancedMesh(geo,mat,cnt);scene.add(m);return m;};
+    const posts=im(new T.BoxGeometry(.07,2.7,.07),metal,n*4),roof=im(new T.BoxGeometry(1,.1,1),metal,n),bench=im(new T.BoxGeometry(1,.06,.38),new T.MeshLambertMaterial({color:C(0x5b4632)}),n),
+      back=im(new T.PlaneGeometry(1,1),glass,n),side=im(new T.PlaneGeometry(1,1),glass,n),ad=im(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({color:C(0x71848f),side:T.DoubleSide}),n),
+      light=im(new T.PlaneGeometry(1,1).rotateX(Math.PI/2),new T.MeshBasicMaterial({color:C(0xfff0c8)}),n);
+    SH.forEach(([x,z,ang,L,Dp,fx,fz],i)=>{let ux=Math.cos(ang),uz=Math.sin(ang),vx=-uz,vz=ux;if(vx*fx+vz*fz<0){vx=-vx;vz=-vz;}
+      const y=Math.max(Ht(x,z),SEA+.1),rot=Math.atan2(-uz,ux),put=(m,k,lx,ly,lz,sx,sy,sz,ry=0)=>{o.position.set(x+ux*lx+vx*lz,y+ly,z+uz*lx+vz*lz);o.rotation.set(0,rot+ry,0);o.scale.set(sx,sy,sz);o.updateMatrix();m.setMatrixAt(k,o.matrix);};
+      [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b],k)=>put(posts,i*4+k,a*L/2,1.0,b*Dp/2,1,1,1));
+      put(roof,i,0,2.36,0,L+.3,1,Dp+.35);put(bench,i,0,.46,-Dp/2+.3,L*.6,1,1);
+      put(back,i,0,1.2,-Dp/2,L,2.0,1);put(side,i,-L/2,1.2,-Dp/2+Dp*.35,Dp*.7,2.0,1,Math.PI/2);put(ad,i,L/2,1.2,-Dp/2+Dp*.35,Dp*.7,1.75,1,Math.PI/2);
+      put(light,i,0,2.3,0,L*.8,1,Dp*.5);D.lamps.push([x,z,2.35]);});}
 }
 
 /* ---------- bygninger ---------- */
@@ -627,6 +694,8 @@ return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:
   update(t,dt){
     /* navnet på stedet når du nærmer deg en stjerne */
     const rp=rig.position;D.orbs.forEach((o,i)=>{if(o[2]&&!told[i]&&Math.hypot(rp.x-o[0],rp.z-o[1])<28){told[i]=1;toast('📍 '+o[2],4);}});
+    /* holdeplassnavn når du kommer til en holdeplass */
+    busStops.forEach(b=>{if(Math.hypot(rp.x-b[0],rp.z-b[1])<9){if(!b[3]){b[3]=1;toast('🚏 '+b[2],3);}}else if(Math.hypot(rp.x-b[0],rp.z-b[1])>40)b[3]=0;});
     waterU.uTime.value=t;winU.uTime.value=t;sky.position.copy(rig.position);stars.position.copy(rig.position);
     if(sigLamps){const p=t%16,on=[p>=8&&p<15,p>=15||(p>=7&&p<8),p<7];sigLamps.forEach((m,i)=>m.color.copy(m.userData.c).multiplyScalar(on[i]?1:.07));}}
 };

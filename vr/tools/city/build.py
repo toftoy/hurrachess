@@ -561,6 +561,84 @@ for p in ov['infrastructure']:
     y = float(np.interp(t, dd, yy))
     (signals if c == 'traffic_signals' else crossings).append([round(q.x, 2), round(q.y, 2), round(y, 2), round(ang, 3), r[1]])
 if nvCross: crossings = nvCross
+
+# ---------- busslommer, holdeplasser og leskur (NVDB 47, 487, 25) ----------
+bays, stops, shelters = [], [], []
+if nv:
+    def ev(o, k):
+        return next((e.get('verdi') for e in o['egenskaper'] if e['navn'] == k), None)
+    def wktpts(w):
+        nums = re.findall(r'-?\d+\.?\d*(?:\s+-?\d+\.?\d*){1,2}', w)
+        p = np.array([list(map(float, q.split()))[:2] for q in nums])
+        return np.c_[p[:, 0] - e0, n0 - p[:, 1]]
+    carL = [(LineString(np.array(r[2]).reshape(-1, 2) / 10), r) for r in roads if r[0] < 2 and not r[4] and len(r[2]) >= 4]
+    from shapely.strtree import STRtree as _ST2
+    _t2 = _ST2([g for g, _ in carL])
+    def onroad(pt):
+        i = _t2.nearest(Point(pt)); ln, r = carL[int(i)]
+        t = ln.project(Point(pt)); q = ln.interpolate(t); a = ln.interpolate(max(0, t - 1)); b = ln.interpolate(min(ln.length, t + 1))
+        dx, dz = b.x - a.x, b.y - a.y; l = math.hypot(dx, dz) or 1; dx /= l; dz /= l
+        side = 1 if (-dz * (pt[0] - q.x) + dx * (pt[1] - q.y)) > 0 else -1
+        return ln, r, t, side, math.hypot(pt[0] - q.x, pt[1] - q.y)
+    def along(ln, r, t0, t1, stepm=2.):
+        dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.array(ln.coords), axis=0).T))]); yy = np.array(r[3]) / 100
+        n = max(2, int(math.ceil((t1 - t0) / stepm)) + 1); out = []
+        for t in np.linspace(t0, t1, n):
+            q = ln.interpolate(t); out += [round(q.x, 2), round(q.y, 2), round(float(np.interp(t, dd, yy)), 2)]
+        return out
+    for o in nv['lomme']:
+        use = ev(o, 'Bruksområde') or ''
+        if use == 'Havarilomme': continue
+        p = wktpts(o['geometri']['wkt'])
+        if len(p) < 2 or np.abs(p).max() > half: continue
+        ln, r, _, side, dist = onroad(p.mean(0))
+        if dist > r[1] / 2 + 8: continue
+        tt = [ln.project(Point(q)) for q in p]; t0, t1 = min(tt), max(tt)  # linje eller flate (hele lomma med avsmalning)
+        if t1 - t0 < 10: continue
+        bays.append({'w': r[1], 's': side, 'b': 1 if use == 'Busslomme' else 0, 'p': along(ln, r, t0, t1)})
+    for o in nv['holdeplass']:
+        if (ev(o, 'Type transportmiddel') or 'Buss') != 'Buss': continue
+        p = wktpts(o['geometri']['wkt']); m = p.mean(0)
+        if np.abs(m).max() > half - 5: continue
+        ln, r, t, side, dist = onroad(m)
+        if dist > r[1] / 2 + 10: continue
+        nm = ev(o, 'Navn') or ev(o, 'Holdeplassnavn_Uoffisielt') or ''
+        L = float(ev(o, 'Plattform, lengde') or 16); L = min(max(L, 10), 30)
+        bd = 0.
+        for b in bays:
+            bp = np.array(b['p']).reshape(-1, 3)
+            if b['s'] == side and b['b'] and np.hypot(*(bp[:, :2] - m).T).min() < 25: bd = 3.2
+        stops.append({'n': nm, 'w': r[1], 's': side, 'bd': bd, 'rt': 1 if ev(o, 'Sanntidsinformasjon') == 'Ja' else 0,
+                      'p': along(ln, r, max(0, t - L / 2), min(ln.length, t + L / 2))})
+    for o in nv['leskur']:
+        w = o['geometri']['wkt']; p = wktpts(w)
+        if w.startswith('POLYGON') and len(p) >= 4:
+            q = p[:-1] if np.allclose(p[0], p[-1]) else p; c = q.mean(0)
+            e = [(q[(i + 1) % len(q)] - q[i]) for i in range(len(q))]; k = int(np.argmax([np.hypot(*v) for v in e]))
+            L = float(np.hypot(*e[k])); D = float(min(np.hypot(*v) for v in e)); ang = math.atan2(e[k][1], e[k][0])
+        else:
+            c = p[0]; L, D, ang = 4.2, 1.6, None
+        if np.abs(c).max() > half - 3: continue
+        ln, r, t, side, dist = onroad(c)
+        if dist > r[1] / 2 + 15: continue
+        a = ln.interpolate(max(0, t - 1)); b = ln.interpolate(min(ln.length, t + 1)); ra = math.atan2(b.y - a.y, b.x - a.x)
+        if ang is None: ang = ra
+        q = ln.interpolate(t); fx, fz = q.x - c[0], q.y - c[1]; fl = math.hypot(fx, fz) or 1
+        # bak lomme og plattform: flytt ut fra veien hvis leskuret havner på kjørebane, lomme eller plattform
+        bd = 3.2 if any(b['b'] and b['s'] == side and np.hypot(*(np.array(b['p']).reshape(-1, 3)[:, :2] - c).T).min() < 25 for b in bays) else 0
+        pl = 2.4 if any(x['s'] == side and np.hypot(*(np.array(x['p']).reshape(-1, 3)[:, :2] - c).T).min() < 25 for x in stops) else 1.9
+        need = r[1] / 2 + bd + pl + min(max(D, 1.2), 2.4) / 2 + .15
+        if fl < need: c = c - np.array([fx, fz]) / fl * (need - fl); fx, fz = q.x - c[0], q.y - c[1]; fl = math.hypot(fx, fz) or 1
+        shelters.append([round(float(c[0]), 2), round(float(c[1]), 2), round(ang, 3), round(min(max(L, 2.5), 8), 2), round(min(max(D, 1.2), 2.4), 2), round(fx / fl, 3), round(fz / fl, 3)])
+    print('busslommer', len(bays), 'holdeplasser', len(stops), 'leskur', len(shelters))
+    # små «bygninger» i Overture som egentlig er leskur (DOM gir dem trehøyde) fjernes
+    if shelters:
+        SC = np.array([[q[0], q[1]] for q in shelters]); n0b = len(blds)
+        def _isshelter(B):
+            q = np.array(B['r'][0]).reshape(-1, 2) / 10
+            return len(q) > 2 and Polygon(q).area < 30 and np.hypot(*(SC - np.array(Polygon(q).centroid.coords[0])).T).min() < 8
+        blds = [B for B in blds if not _isshelter(B)]
+        print('leskur-bygninger fjernet', n0b - len(blds))
 print('lyskryss', len(signals), 'gangfelt', len(crossings))
 print('veier', len(roads), 'km', round(sum(LineString(np.array(r[2]).reshape(-1, 2) / 10).length for r in roads) / 1000, 1))
 
@@ -580,7 +658,7 @@ for B in blds:
 print('garasjeporter', ng)
 
 meta = {'name': name, 'half': half, 'G': G, 'step': step, 'terr': base64.b64encode(terr.tobytes()).decode(),
-        'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters, 'roads': roads, 'signals': signals, 'crossings': crossings,
+        'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters, 'roads': roads, 'signals': signals, 'crossings': crossings, 'bays': bays, 'stops': stops, 'shelters': shelters,
         'credit': 'Kartverket (høydedata DTM 1 m, CC BY 4.0) · Overture Maps Foundation / © OpenStreetMap-bidragsytere (ODbL)' + (' · Statens vegvesen NVDB (NLOD)' if nv else '')}
 json.dump(meta, open(OUT + name + '.json', 'w'), separators=(',', ':'))
 import os

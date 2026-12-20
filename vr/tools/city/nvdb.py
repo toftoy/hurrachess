@@ -19,7 +19,7 @@ def pages(path, q):
         time.sleep(.3)
     return out
 res = {'net': pages('/vegnett/api/v4/veglenkesekvenser/segmentert', {'kartutsnitt': bb, 'srid': 5973, 'antall': 1000})}
-for t, k in [(60, 'bru'), (89, 'signal'), (174, 'gangfelt'), (583, 'bredde'), (87, 'lys')]:
+for t, k in [(60, 'bru'), (89, 'signal'), (174, 'gangfelt'), (583, 'bredde'), (87, 'lys'), (47, 'lomme'), (25, 'leskur'), (487, 'holdeplass')]:
     res[k] = pages(f'/vegobjekter/api/v4/vegobjekter/{t}', {'kartutsnitt': bb, 'srid': 5973, 'inkluder': 'egenskaper,geometri,lokasjon', 'antall': 1000})
     print(k, len(res[k]))
 print('vegnett', len(res['net']))
