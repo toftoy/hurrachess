@@ -651,7 +651,8 @@ const roofs=new T.Mesh(roofG,new T.MeshLambertMaterial({vertexColors:true}));sce
 /* ---------- gatelys: glød i lyktene og lyse flekker på bakken (én Points-sky + én mesh) ---------- */
 {
   const n=D.lamps.length,p=new Float32Array(n*3);
-  D.lamps.forEach((l,i)=>{p[i*3]=l[0];p[i*3+1]=ground(l[0],l[1])+(l[2]||5.2);p[i*3+2]=l[1];});
+  const lampY=l=>(l[4]===0?ground(l[0]-Math.cos(l[3])*1.3,l[1]-Math.sin(l[3])*1.3):ground(l[0],l[1]))+(l[2]||5.2);
+  D.lamps.forEach((l,i)=>{p[i*3]=l[0];p[i*3+1]=lampY(l)-(l[4]===0?.12:0);p[i*3+2]=l[1];});
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));
   const m=new T.ShaderMaterial({uniforms:{uTex:{value:glowTex('255,214,150')},uPx:pxScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:'uniform float uPx;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(.4*uPx/-mv.z,1.5,40.);gl_Position=projectionMatrix*mv;}',
@@ -664,6 +665,36 @@ const roofs=new T.Mesh(roofG,new T.MeshLambertMaterial({vertexColors:true}));sce
   const pg=new T.BufferGeometry();pg.setAttribute('position',new T.Float32BufferAttribute(q,3));pg.setAttribute('uv',new T.Float32BufferAttribute(uv,2));pg.setAttribute('color',new T.Float32BufferAttribute(vc,3));pg.setIndex(ix);
   const pm=new T.MeshBasicMaterial({map:glowTex('255,200,130'),vertexColors:true,transparent:true,opacity:.3,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2});
   scene.add(new T.Mesh(pg,pm));
+  /* lyktestolper (NVDB og OSM): stolpe med arm mot veien og lyshode; parklykter uten arm; lys i vaier/på vegg har ingen stolpe */
+  const PL=D.lamps.filter(l=>l.length>=5&&l[4]!==1);
+  if(PL.length){const o=new T.Object3D(),metal=new T.MeshLambertMaterial({color:C(0x5d6266)}),na=PL.filter(l=>l[4]===0).length;
+    const pole=new T.InstancedMesh(new T.CylinderGeometry(.055,.085,1,7).translate(0,.5,0),metal,PL.length),
+      arm=new T.InstancedMesh(new T.BoxGeometry(1,.06,.06).translate(.5,0,0),metal,Math.max(1,na)),
+      head=new T.InstancedMesh(new T.BoxGeometry(.55,.1,.22),new T.MeshBasicMaterial({color:C(0xffe4b8)}),PL.length);
+    let ai=0;PL.forEach((l,i)=>{const a=l[3],A=l[4]===0?1.3:0,bx=l[0]-Math.cos(a)*A,bz=l[1]-Math.sin(a)*A,g=ground(bx,bz),h=l[2];
+      o.rotation.set(0,0,0);o.position.set(bx,g-.1,bz);o.scale.set(1,h+.1-(A?0:.15),1);o.updateMatrix();pole.setMatrixAt(i,o.matrix);
+      if(A){o.position.set(bx,g+h+.06,bz);o.rotation.set(0,-a,0);o.scale.set(A+.05,1,1);o.updateMatrix();arm.setMatrixAt(ai++,o.matrix);}
+      o.position.set(l[0],g+h,l[1]);o.rotation.set(0,-a,0);if(A)o.scale.set(1,1,1);else o.scale.set(.45,2.6,1.5);o.updateMatrix();head.setMatrixAt(i,o.matrix);});
+    arm.count=ai;scene.add(pole,arm,head);}
+  /* rekkverk (NVDB): betongmur, New Jersey, stålskinne på stolper, stabbesteiner */
+  if(D.rails&&D.rails.length){const P=[],N=[],Cc=[],I=[],posts=[],stones=[],CON=[.24,.24,.235],TOP=[.2,.2,.195],STL=[.4,.42,.44];
+    const quad=(a,b,c,d,dir,col)=>{let e1=V3().subVectors(b,a),e2=V3().subVectors(d,a),n=V3().crossVectors(e1,e2);if(n.dot(dir)<0){[b,d]=[d,b];n.negate();}n.normalize();
+      const s=P.length/3;[a,b,c,d].forEach(p=>{P.push(p.x,p.y,p.z);N.push(n.x,n.y,n.z);Cc.push(...col);});I.push(s,s+1,s+2,s,s+2,s+3);};
+    D.rails.forEach(([k,f])=>{const Q=[];for(let i=0;i<f.length;i+=2)Q.push([f[i]/10,f[i+1]/10]);
+      const pts=[];for(let i=0;i<Q.length-1;i++){const a=Q[i],b=Q[i+1],n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[1]-a[1])/2));for(let j=0;j<n;j++)pts.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n]);}
+      pts.push(Q[Q.length-1]);const Y=pts.map(p=>Ht(p[0],p[1]));let run=0;
+      for(let i=0;i<pts.length-1;i++){const A=pts[i],B=pts[i+1],dx=B[0]-A[0],dz=B[1]-A[1],l=Math.hypot(dx,dz)||1,nx=-dz/l,nz=dx/l,ya=Y[i],yb=Y[i+1];
+        if(k<=1){const tb=k?.3:.12,tt=k?.1:.12,h=k?.82:.85;
+          for(const sd of[-1,1])quad(V3(A[0]+nx*sd*tb,ya-1.2,A[1]+nz*sd*tb),V3(B[0]+nx*sd*tb,yb-1.2,B[1]+nz*sd*tb),V3(B[0]+nx*sd*tt,yb+h,B[1]+nz*sd*tt),V3(A[0]+nx*sd*tt,ya+h,A[1]+nz*sd*tt),V3(nx*sd,0,nz*sd),CON);
+          quad(V3(A[0]-nx*tt,ya+h,A[1]-nz*tt),V3(B[0]-nx*tt,yb+h,B[1]-nz*tt),V3(B[0]+nx*tt,yb+h,B[1]+nz*tt),V3(A[0]+nx*tt,ya+h,A[1]+nz*tt),V3(0,1,0),TOP);}
+        else if(k===2){for(const sd of[-1,1])quad(V3(A[0]+nx*sd*.03,ya+.5,A[1]+nz*sd*.03),V3(B[0]+nx*sd*.03,yb+.5,B[1]+nz*sd*.03),V3(B[0]+nx*sd*.03,yb+.8,B[1]+nz*sd*.03),V3(A[0]+nx*sd*.03,ya+.8,A[1]+nz*sd*.03),V3(nx*sd,0,nz*sd),STL);
+          posts.push([A[0]-nx*.12,ya,A[1]-nz*.12]);}
+        else{run+=l;if(run>=2.4||i===0){run=0;stones.push([A[0],ya,A[1]]);}}}
+      if(k===2){const e=pts[pts.length-1];posts.push([e[0],Y[Y.length-1],e[1]]);}});
+    if(I.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));g.setAttribute('color',new T.Float32BufferAttribute(Cc,3));g.setIndex(I);
+      scene.add(new T.Mesh(g,new T.MeshLambertMaterial({vertexColors:true})));}
+    const inst=(arr,geo,col)=>{if(!arr.length)return;const m=new T.InstancedMesh(geo,new T.MeshLambertMaterial({color:C(col)}),arr.length),o=new T.Object3D();arr.forEach((p,i)=>{o.position.set(p[0],p[1],p[2]);o.updateMatrix();m.setMatrixAt(i,o.matrix);});scene.add(m);};
+    inst(posts,new T.BoxGeometry(.1,1.1,.1).translate(0,.4,0),0x555a5e);inst(stones,new T.BoxGeometry(.38,.75,.38).translate(0,.2,0),0x6a6762);}
 }
 
 /* ---------- stjerner og startpunkt fra dataene ---------- */

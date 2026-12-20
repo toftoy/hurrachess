@@ -563,7 +563,7 @@ for p in ov['infrastructure']:
 if nvCross: crossings = nvCross
 
 # ---------- busslommer, holdeplasser og leskur (NVDB 47, 487, 25) ----------
-bays, stops, shelters = [], [], []
+bays, stops, shelters, rails = [], [], [], []
 if nv:
     def ev(o, k):
         return next((e.get('verdi') for e in o['egenskaper'] if e['navn'] == k), None)
@@ -631,6 +631,51 @@ if nv:
         if fl < need: c = c - np.array([fx, fz]) / fl * (need - fl); fx, fz = q.x - c[0], q.y - c[1]; fl = math.hypot(fx, fz) or 1
         shelters.append([round(float(c[0]), 2), round(float(c[1]), 2), round(ang, 3), round(min(max(L, 2.5), 8), 2), round(min(max(D, 1.2), 2.4), 2), round(fx / fl, 3), round(fz / fl, 3)])
     print('busslommer', len(bays), 'holdeplasser', len(stops), 'leskur', len(shelters))
+    # ---------- gatelys (NVDB 87) slås sammen med OSM-lyktene, og alle får retning mot veien ----------
+    # lamps: [x, z, høyde, vinkel (stolpe→vei), type]  type 0 stolpe med arm (x,z er lyshodet), 1 i vaier/på vegg (ingen stolpe), 2 parklykt
+    nvl = 0
+    for o in nv['lys']:
+        if 'unnel' in (ev(o, 'Bruksområde') or ''): continue
+        p = wktpts(o['geometri']['wkt'])
+        if not len(p): continue
+        x, z = float(p[0][0]), float(p[0][1])
+        if abs(x) > half or abs(z) > half: continue
+        pl = ev(o, 'Plassering') or ''
+        lamps = [l for l in lamps if math.hypot(l[0] - x, l[1] - z) > 6]
+        lamps.append([round(x, 1), round(z, 1), 'w' if pl in ('Henger i vaier', 'Festet til vegg/bygning') else 'n']); nvl += 1
+    L2 = []
+    for l in lamps:
+        x, z = l[0], l[1]
+        if len(l) > 2 and l[2] == 'w': L2.append([x, z, 7.0, 0, 1]); continue
+        ln, r, t, side, dist = onroad((x, z)); hw = r[1] / 2
+        if dist < hw + 8:
+            q = ln.interpolate(t)
+            if dist < hw + .5:  # lykta står i veien: flytt stolpen ut til veikanten
+                a0 = ln.interpolate(max(0, t - 1)); b0 = ln.interpolate(min(ln.length, t + 1)); dx, dz = b0.x - a0.x, b0.y - a0.y; dl = math.hypot(dx, dz) or 1
+                x, z = q.x - dz / dl * side * (hw + .6), q.y + dx / dl * side * (hw + .6)
+            a = math.atan2(q.y - z, q.x - x); arm = 1.3
+            L2.append([round(x + math.cos(a) * arm, 2), round(z + math.sin(a) * arm, 2), 7.5 if r[0] == 0 else 6.0, round(a, 3), 0])
+        else:
+            L2.append([x, z, 3.6, 0, 2])
+    lamps = L2
+    # ---------- rekkverk (NVDB 5): [type, xz*10]  0 betongmur, 1 New Jersey, 2 stålskinne, 3 stabbesteiner ----------
+    rails = []
+    from shapely.ops import unary_union as _uu2
+    bridgeZone = _uu2([LineString(np.array(r[2]).reshape(-1, 2) / 10).buffer(r[1] / 2 + 3) for r in roads if r[4]] or [Point(9e9, 9e9).buffer(1)])
+    for o in nv['rekkverk']:
+        if ev(o, 'Plassering på bru'): continue
+        ty = ev(o, 'Rekkverkstype') or ''
+        k = 3 if 'Stabbe' in ty else 1 if 'New Jersey' in ty else 0 if 'Betong' in ty else 2
+        nums = re.findall(r'-?\d+\.?\d*(?:\s+-?\d+\.?\d*){1,2}', o['geometri']['wkt'])
+        P = np.array([list(map(float, q.split())) for q in nums])
+        xy = np.c_[P[:, 0] - e0, n0 - P[:, 1]]
+        if P.shape[1] == 3:  # bro- eller tunnelrekkverk (Z langt fra terrenget) hoppes over
+            if np.abs(P[:, 2] - hAt(xy[:, 0], xy[:, 1])).max() > 2.5: continue
+        g = LineString(xy).intersection(AREA).difference(bridgeZone)  # broene har egne rekkverk (2D-linjer ville fått bakkehøyden under broa)
+        for ln in (g.geoms if hasattr(g, 'geoms') else [g]):
+            if ln.geom_type != 'LineString' or ln.length < 2: continue
+            rails.append([k, [int(round(v * 10)) for q in ln.coords for v in q]])
+    print('gatelys', len(lamps), '(NVDB', nvl, ') rekkverk', len(rails), 'km', round(sum(LineString(np.array(r[1]).reshape(-1, 2) / 10).length for r in rails) / 1000, 2))
     # små «bygninger» i Overture som egentlig er leskur (DOM gir dem trehøyde) fjernes
     if shelters:
         SC = np.array([[q[0], q[1]] for q in shelters]); n0b = len(blds)
@@ -658,7 +703,7 @@ for B in blds:
 print('garasjeporter', ng)
 
 meta = {'name': name, 'half': half, 'G': G, 'step': step, 'terr': base64.b64encode(terr.tobytes()).decode(),
-        'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters, 'roads': roads, 'signals': signals, 'crossings': crossings, 'bays': bays, 'stops': stops, 'shelters': shelters,
+        'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters, 'roads': roads, 'signals': signals, 'crossings': crossings, 'bays': bays, 'stops': stops, 'shelters': shelters, 'rails': rails,
         'credit': 'Kartverket (høydedata DTM 1 m, CC BY 4.0) · Overture Maps Foundation / © OpenStreetMap-bidragsytere (ODbL)' + (' · Statens vegvesen NVDB (NLOD)' if nv else '')}
 json.dump(meta, open(OUT + name + '.json', 'w'), separators=(',', ':'))
 import os
