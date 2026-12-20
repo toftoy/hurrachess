@@ -624,6 +624,32 @@ function skySing(notes){
     setTimeout(()=>{aurSurge(.9);},t*1000);t+=d;});
   return total;
 }
+/* «Sang-Simon»: når himmelen har sunget tilbake, synger dalen en kort melodi som du skal synge etter.
+   Vi sammenligner konturen (opp/ned/lik), ikke absolutt tonehøyde. Hver runde blir én tone lengre. */
+const simon={round:0,want:null,until:0,next:30,notes:null,miss:0};
+function contour(notes){const seq=[];notes.forEach(f=>{const q=quant(f);if(!seq.length||Math.abs(seq[seq.length-1]-q)>1)seq.push(q);});const c=[];for(let i=1;i<seq.length;i++)c.push(Math.sign(Math.round(12*Math.log2(seq[i]/seq[i-1]))));return c;}
+function simonPlay(){
+  const n=Math.min(3+simon.round,7),base=440,steps=[0,2,4,7,9,12];let k=2+Math.floor(Math.random()*2);const f=[];
+  for(let i=0;i<n;i++){if(i)k=clamp(k+(Math.random()<.5?-1:1)*(1+Math.floor(Math.random()*2)),0,steps.length-1);if(i&&steps[k]===f[i-1].s)k=clamp(k+(k<3?1:-1),0,steps.length-1);f.push({s:steps[k]});}
+  simon.notes=f.map(o=>base*Math.pow(2,o.s/12));simon.want=[];for(let i=1;i<n;i++)simon.want.push(Math.sign(f[i].s-f[i-1].s));
+  let t=.3;ear&&ear.mute(n*.55+1.8);simon.notes.forEach((q,i)=>{bell(q*1.5,t,1.6,.08,Math.sin(i)*.4);setTimeout(()=>aurSurge(.6),t*1000);t+=.55;});
+  simon.until=tNow+t+9;X.toast('🎶 Syng melodien tilbake ('+n+' toner)',4);
+}
+function simonHear(notes){
+  const c=contour(notes);if(c.length<1)return;
+  let ok=0;const L=simon.want.length;for(let i=0;i<Math.min(L,c.length);i++)if(c[i]===simon.want[i])ok++;
+  if(Math.abs(c.length-L)<=1&&ok>=Math.ceil(L*.66)){
+    simon.round++;simon.want=null;simon.miss=0;simon.next=tNow+18;aurSurge(1.3);for(let i=0;i<4;i++)setTimeout(lightNext,i*250);
+    ear&&ear.mute(2.4);simon.notes.forEach((q,i)=>bell(q*2,.2+i*.12,1.4,.05,0));X.toast('🎶 Riktig! Runde '+simon.round+' klart',3.5);
+    if(simon.round>=3)discover('simon');
+  }else{simon.miss++;if(simon.miss>=2){simon.want=null;simon.miss=0;simon.next=tNow+40;X.toast('🎶 Nesten! Dalen prøver igjen senere',3);}
+    else{X.toast('🎶 Nesten. Hør en gang til',2.5);setTimeout(()=>{if(simon.want)simonPlay();},1800);}}
+}
+function simonTick(){
+  if(!(mic||w.fake)||!w.found.has('song'))return;
+  if(simon.want&&tNow>simon.until){simon.want=null;simon.next=tNow+45;}
+  if(!simon.want&&tNow>simon.next&&singCool<=0&&S.silent>2.5)simonPlay();
+}
 /* Freesound CC0-opptak (se assets/snd/CREDITS.txt). Lastes når AudioContext finnes. */
 const SND={};const SNDLOOP={wind:1,gust:1,fire:1};
 function loopify(b){const c=AU.ctx,sr=b.sampleRate,src=b.getChannelData(0),cut=Math.floor(.06*sr),X=Math.floor(1.5*sr),n=src.length-2*cut,L=n-X;
@@ -731,6 +757,7 @@ const DISC=[
   {id:'wind',icon:'🌬️',text:'Vinden våknet',hint:'Blås, eller si shhh'},
   {id:'owl',icon:'🦉',text:'Ugla svarer deg',hint:'Rop et kort, dypt «hu»'},
   {id:'song',icon:'🎶',text:'Himmelen synger tilbake',hint:'Syng en liten melodi, og lytt'},
+  {id:'simon',icon:'🎼',text:'Du synger med dalen (3 runder Sang-Simon)',hint:'Når dalen synger en melodi, syng den tilbake'},
   {id:'corona',icon:'👑',text:'Nordlyskrona',hint:'Hold en lys tone lenge'},
   {id:'lights',icon:'🎄',text:'Det tennes lys i dalen',hint:'Syng videre, så tennes lysene'},
   {id:'holo',icon:'✨',text:'Nordlysreven står fram av lys',hint:'Syng mot det islagte vannet'},
@@ -1023,13 +1050,14 @@ function handleEvents(evs,t){
     }else if(e.type==='click'){
       addRipple(e.strength);aur.e=Math.max(aur.e,.45);clickN=t-clickLast<1.5?clickN+1:1;clickLast=t;if(clickN>=5)discover('clicks');
     }else if(e.type==='phrase'){
-      if(!e.low&&e.dur>.35&&singCool<=0){const d=skySing(e.notes);singCool=d+1.5;setTimeout(()=>discover('song'),400);}
+      if(simon.want&&!e.low&&e.dur>.35){simonHear(e.notes);}
+      else if(!e.low&&e.dur>.35&&singCool<=0){const d=skySing(e.notes);singCool=d+1.5;setTimeout(()=>discover('song'),400);}
       else if(e.low&&e.dur>.15&&e.dur<.9&&t-owlLast>5){owlCall();owlLook=2.5;setTimeout(()=>discover('owl'),900);}
     }
   });
 }
 
-const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser, syng lyst mot nordlyset, klapp (eller trykk på skjermen) for ekko, vær stille for revene. 16 ting å oppdage. Se rett ned for å stoppe.',start:[0,ground(0,6)+1.7,6],orbs:[],disc:DISC,post:{bloom:1},shadows:true,
+const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser, syng lyst mot nordlyset, klapp (eller trykk på skjermen) for ekko, vær stille for revene. 17 ting å oppdage. Se rett ned for å stoppe.',start:[0,ground(0,6)+1.7,6],orbs:[],disc:DISC,post:{bloom:1},shadows:true,
   move:{speed:2.1,flight:false,ground:(x,z)=>ground(x,z)+1.7,limit:125,circles,rooms:[cab.room]},
   onEnter(){startMic();nextHint=tNow+2.5;toast('Dalen sover. Stemmen din vekker den.',4.5);},
   onLeave(){stopMic();},
@@ -1037,7 +1065,10 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
   onTap(){if(!mic&&!micAsk&&!w.fake&&!micTried){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,headObjects:[emS],
-  debug:{SND,owl,korn,wolves,WOLF,sfx:{owl:()=>owlCall(),howl:()=>howl(CAB.x,CAB.z),ice:()=>{iceT=0;iceTick(0);},bark:()=>playS('foxbark',0,1.25,.3,0,1,.6)},fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
+  onDone(){ /* finale: nordlyskrone, alle lys og en melodi fra himmelen */
+    aurSurge(2);let i=0;const iv=setInterval(()=>{lightNext();if(++i>40)clearInterval(iv);},120);
+    setTimeout(()=>skySing([294,330,392,440,392,494,587]),1200);setTimeout(()=>X.toast('🌌 Hele dalen synger. Takk for at du vekket den',6),5200);},
+  debug:{SND,owl,korn,wolves,WOLF,sfx:{owl:()=>owlCall(),howl:()=>howl(CAB.x,CAB.z),ice:()=>{iceT=0;iceTick(0);},bark:()=>playS('foxbark',0,1.25,.3,0,1,.6)},fakePhrase:(notes,low)=>fakeQ.push({type:'phrase',notes,low:!!low,dur:notes.length*.4}),simon,fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},
   update(t,dt){
     tNow=t;U.uTime.value=t;sky.position.copy(rig.position);
     // ---- lytt ----
@@ -1050,7 +1081,7 @@ const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser
       S=ear.process(mic.buf,dt);if(fakeQ.length)S.events=S.events.concat(fakeQ.splice(0));}
     else if(micTried||noMicHW){S=gazeVoice(dt);} /* uten mikrofon: blikket synger */
     else{S=Object.assign({},zero,{events:fakeQ.splice(0),silent:(w._fs=(w._fs||0)+dt)});}
-    earMeter(dt);
+    earMeter(dt);simonTick();
     handleEvents(S.events,t);
     singCool-=dt;
     const voice=Math.max(S.low,S.high);

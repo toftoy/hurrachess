@@ -73,6 +73,7 @@ button.on,button:active{background:rgba(110,231,255,.28);border-color:var(--acc)
       <button id="bHand">✋ Hånd (beta)</button>
       <button id="bCenter" hidden>⟲ Sentrer</button>
       <button id="bHide">🙈 Skjul meny</button>
+      <button id="bReset" title="Glem hva du har funnet (lagret bare på denne telefonen)">↺ Start på nytt</button>
     </div>
   </div>
 </div>
@@ -637,8 +638,8 @@ reticle.position.set(0,0,-2.5);reticle.scale.setScalar(.06);reticle.renderOrder=
 /* ================= verdener ================= */
 function discover(id){
   if(!W||!W.disc||W.found.has(id))return;const d=W.disc.find(o=>o.id===id);if(!d)return;
-  W.found.add(id);W.got++;hud();toast(d.icon+' '+d.text,4);if(W.ear)W.ear.mute(.9);sfxCollect();
-  if(W.got>=W.total&&!W.done){W.done=true;const w=W;setTimeout(()=>{if(W!==w)return;if(W.ear)W.ear.mute(2);sfxDone();celebrate();toast('🏆 Hele dalen er våken',5);},1800);}
+  W.found.add(id);W.got++;saveProg();hud();toast(d.icon+' '+d.text,4);if(W.ear)W.ear.mute(.9);sfxCollect();
+  if(W.got>=W.total&&!W.done){W.done=true;const w=W;setTimeout(()=>{if(W!==w)return;if(W.ear)W.ear.mute(2);sfxDone();celebrate();toast('🏆 Hele dalen er våken',5);if(W.onDone)W.onDone();},1800);}
 }
 const X={T,C,TAU,clamp,renderer,causticTex,parallaxDust,glowTex,glowSprite,std,bas,rig,head,AU,toast,discover,starField,cabinKit,toneEnv,noiseTick,say,pxScale,STATE,brake:()=>brakeF,setSlow:v=>{slowF=v;}};
 const worlds=[
@@ -657,9 +658,18 @@ function hud(){
   if(!W)return;$('score').textContent='⭐ '+W.got+'/'+W.total;
   btnNext.set((W.got>=W.total?'🏆 ':'⭐ '+W.got+'/'+W.total+' · ')+'Neste: '+worlds[(cur+1)%worlds.length].name);
 }
+/* fremdrift huskes lokalt på telefonen (localStorage), ingenting sendes ut */
+function progKey(d){return 'hurravr.'+d.name;}
+function saveProg(){try{const d=worlds[cur];if(!d||!W)return;localStorage.setItem(progKey(d),JSON.stringify({f:[...W.found],c:[...W.collected]}));}catch(e){}}
+function loadProg(d,w){try{const o=JSON.parse(localStorage.getItem(progKey(d))||'null');if(!o)return;
+  (o.f||[]).forEach(id=>{if(w.disc&&w.disc.some(q=>q.id===id)&&!w.found.has(id)){w.found.add(id);w.got++;}});
+  (o.c||[]).forEach(k=>{if(w.orbObjs[k]&&!w.collected.has(k)){w.collected.add(k);w.scene.remove(w.orbObjs[k]);w.got++;}});
+  if(w.got>=w.total)w.done=true;}catch(e){}}
+function resetProg(){try{worlds.forEach(d=>localStorage.removeItem(progKey(d)));}catch(e){}location.reload();}
 function ensure(i){ /* bygg før den gamle verdenen rives, så en feil lar oss bli der vi er */
   const d=worlds[i];if(d.inst)return;
   const w=d.build();w.got=0;w.total=w.disc?w.disc.length:w.orbs.length;w.found=w.found||new Set();w.orbObjs=w.orbs.map(p=>{const o=makeOrb(p);w.scene.add(o);return o;});w.collected=new Set();d.inst=w;
+  loadProg(d,w);
 }
 function enter(i){
   ensure(i);
@@ -689,7 +699,7 @@ function go(i){
   Promise.all([pre,new Promise(r=>setTimeout(r,380))]).then(()=>{try{enter(i);if(pre)say('',1);}catch(e){fail(e);}done();},e=>{fail(e);done();});
 }
 function collect(i){
-  const o=W.orbObjs[i];W.collected.add(i);W.scene.remove(o);W.got++;
+  const o=W.orbObjs[i];W.collected.add(i);W.scene.remove(o);W.got++;saveProg();
   burst(W.scene,o.position,'255,214,94',44,7,1.4,.5);sfxCollect();hud();
   say(W.got>=W.total?'🏆 Alle stjernene funnet!':'⭐ '+W.got+' av '+W.total,3000);
   if(W.got>=W.total&&!W.done){W.done=true;sfxDone();celebrate();}
@@ -818,6 +828,7 @@ $('bGyro').addEventListener('click',()=>{auInit();toggleGyro();});
 $('bGo').addEventListener('click',toggleWalk);
 $('bCenter').addEventListener('click',recenter);
 /* skjul menyen utenfor VR: et trykk på skjermen viser den i 3,5 s, og da kan den slås på igjen */
+$('bReset').addEventListener('click',()=>{if(confirm('Glemme alt du har funnet i alle verdenene?'))resetProg();});
 $('bHide').addEventListener('click',()=>{const on=!document.body.classList.contains('hideui');document.body.classList.toggle('hideui',on);document.body.classList.remove('showui');$('bHide').textContent=on?'👁 Vis meny':'🙈 Skjul meny';if(on)toast('Trykk på skjermen for menyen',3);});
 $('bSnd').addEventListener('click',()=>{auInit();AU.on=!AU.on;if(AU.master)AU.master.gain.value=AU.on?.9:0;$('bSnd').textContent=AU.on?'🔊 Lyd':'🔇 Lyd';});
 $('kRange').addEventListener('input',e=>{const m=+e.target.value;postMat.uniforms.k.value.set(.15*m,.10*m);});
