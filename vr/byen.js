@@ -141,15 +141,27 @@ if(D.roads&&QS.get('veier')!=='0'){
   /* sideretning per punkt (snitt av naboretningene, forlenget med 1/cos, maks 2) */
   function sides(P){return P.map((p,i)=>{const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)];let dx=b[0]-a[0],dz=b[1]-a[1];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
       let m=1;if(i>0&&i<P.length-1){const ex=p[0]-a[0],ez=p[1]-a[1],el=Math.hypot(ex,ez)||1;m=Math.min(2,1/Math.max(.5,(ex*dx+ez*dz)/el));}return [-dz*m,dx*m,dx,dz];});}
-  function ribbon(pts,ys,o0,o1,kind,w){
+  /* bilveiflater for høydetilpasning: et punkt som ligger inne på en viktigere vei (hovedvei > bilvei, bredere > smalere)
+     får den veiens høyde, så sideveier og fortau følger hovedveien i kryss og ikke stikker opp i bakker */
+  const CR=[],CG2=16,cgrid=new Map();
+  D.roads.forEach(([kind,w,f,yy,br],id)=>{if(kind>1||!yy)return;const pri=(2-kind)*100+w;
+    for(let i=0;i<f.length-2;i+=2){const sg={id,pri,w,ax:f[i]/10,az:f[i+1]/10,bx:f[i+2]/10,bz:f[i+3]/10,ya:yy[i/2]/100,yb:yy[i/2+1]/100},r=w/2+.5;
+      for(let gx=Math.floor((Math.min(sg.ax,sg.bx)-r)/CG2);gx<=Math.floor((Math.max(sg.ax,sg.bx)+r)/CG2);gx++)
+        for(let gz=Math.floor((Math.min(sg.az,sg.bz)-r)/CG2);gz<=Math.floor((Math.max(sg.az,sg.bz)+r)/CG2);gz++){const k=gx+','+gz;(cgrid.get(k)||cgrid.set(k,[]).get(k)).push(sg);}}});
+  function surfY(x,z,id,pri,y){const L=cgrid.get(Math.floor(x/CG2)+','+Math.floor(z/CG2));if(!L)return y;let bp=-1,bi=1e9,out=y;
+    for(const sg of L){if(sg.id===id||sg.pri<pri||(sg.pri===pri&&sg.id>id))continue;if(sg.pri<bp||(sg.pri===bp&&sg.id>bi))continue;
+      const ex=sg.bx-sg.ax,ez=sg.bz-sg.az,t=Math.min(1,Math.max(0,((x-sg.ax)*ex+(z-sg.az)*ez)/(ex*ex+ez*ez||1)));
+      if(Math.hypot(x-sg.ax-ex*t,z-sg.az-ez*t)>sg.w/2)continue;const yy=sg.ya+(sg.yb-sg.ya)*t;if(Math.abs(yy-y)>1.5)continue;bp=sg.pri;bi=sg.id;out=yy;}
+    return out;}
+  function ribbon(pts,ys,o0,o1,kind,w,snap){
     const [P,Y]=dense(pts,ys),S=sides(P),base=RP.length/3;let u=0;
     for(let i=0;i<P.length;i++){const p=P[i];if(i>0)u+=Math.hypot(p[0]-P[i-1][0],p[1]-P[i-1][1]);
-      [o0,o1].forEach((o,k)=>{const x=p[0]+S[i][0]*o,z=p[1]+S[i][1]*o;RP.push(x,(Y?Y[i]:terrY(x,z))+LIFT[kind],z);RA.push(u,k,w,kind);RN.push(0,1,0);});
+      [o0,o1].forEach((o,k)=>{const x=p[0]+S[i][0]*o,z=p[1]+S[i][1]*o;let y=Y?Y[i]:terrY(x,z);if(snap)y=surfY(x,z,snap[0],snap[1],y);RP.push(x,y+LIFT[kind],z);RA.push(u,k,w,kind);RN.push(0,1,0);});
       if(i<P.length-1){const q=base+i*2;RI.push(q,q+1,q+2,q+1,q+3,q+2);}}
     return [P,Y,S];}
-  function disc(c,y,r,kind,w){const base=RP.length/3;y=(y!=null?y:terrY(c[0],c[1]))+LIFT[kind]-.002;
+  function disc(c,y,r,kind,w,g=[0,0]){const base=RP.length/3;y+=LIFT[kind]-.002;
     RP.push(c[0],y,c[1]);RA.push(0,.5,w,kind);RN.push(0,1,0);
-    for(let k=0;k<10;k++){const a=k/10*Math.PI*2;RP.push(c[0]+Math.cos(a)*r,y,c[1]+Math.sin(a)*r);RA.push(0,.5,w,kind);RN.push(0,1,0);RI.push(base,base+1+k,base+1+(k+1)%10);}}
+    for(let k=0;k<12;k++){const a=k/12*Math.PI*2,dx=Math.cos(a)*r,dz=Math.sin(a)*r;RP.push(c[0]+dx,y+g[0]*dx+g[1]*dz,c[1]+dz);RA.push(0,.5,w,kind);RN.push(0,1,0);RI.push(base,base+1+k,base+1+(k+1)%12);}}
   function quadR(a,b,c,d,kind){/* a,b,c,d mot klokka sett fra forsiden; normal fra kryssproduktet */
     const e1=V3().subVectors(b,a),e2=V3().subVectors(d,a),n=V3().crossVectors(e1,e2).normalize(),base=RP.length/3;
     [a,b,c,d].forEach(p=>{RP.push(p.x,p.y,p.z);RA.push(0,.5,1,kind);RN.push(n.x,n.y,n.z);});RI.push(base,base+1,base+2,base,base+2,base+3);}
@@ -166,22 +178,30 @@ if(D.roads&&QS.get('veier')!=='0'){
         const o2=sd*(hw-.25),a2=L(A,S[i],o2,ya),b2=L(B,S[i+1],o2,yb),c2=L(B,S[i+1],o2,yb+.95),d2=L(A,S[i],o2,ya+.95);
         if(sd>0)quadR(b2,a2,d2,c2,6);else quadR(a2,b2,c2,d2,6);
         quadR(L(A,S[i],o2,ya+.95),L(B,S[i+1],o2,yb+.95),L(B,S[i+1],o,yb+.95),L(A,S[i],o,ya+.95),6);});
-      quadR(L(A,S[i],hw,ya-h),L(B,S[i+1],hw,yb-h),L(B,S[i+1],-hw,yb-h),L(A,S[i],-hw,ya-h),6);
+      quadR(L(B,S[i+1],hw,yb-h),L(A,S[i],hw,ya-h),L(A,S[i],-hw,ya-h),L(B,S[i+1],-hw,yb-h),6);
       if(u-lastP>18&&i>0){const g=Ht(A[0],A[1]);if(ya-h-g>2.5){lastP=u;const top=ya-h,hh=(top-g+1)/2;
         boxR(V3(A[0],top-hh,A[1]),V3(.45,0,0),V3(0,hh,0),V3(0,0,.45),6);}}}}
-  D.roads.forEach(([kind,w,f,yy,br,div])=>{
+  /* veiender samles i noder; hver node får én skive som heller som veiene rundt (minste kvadrater), ikke en flat skive per vei */
+  const nodes=new Map();
+  D.roads.forEach(([kind,w,f,yy,br,div],id)=>{
     const pts=[];for(let i=0;i<f.length;i+=2)pts.push([f[i]/10,f[i+1]/10]);
-    const car=kind<2,ys=(car||br)&&yy?yy.map(v=>v/100):null;
+    const car=kind<2,ys=(car||br)&&yy?yy.map(v=>v/100):null,pri=car?(2-kind)*100+w:-1;
     if(kind===4)w=Math.max(w,2.4);
     const k=br&&!car?2:kind;
-    const [P,Y,S]=ribbon(pts,ys,-w/2,w/2,k,w);
+    const [P,Y,S]=ribbon(pts,ys,-w/2,w/2,k,w,car&&!br?[id,pri]:null);
     if(br&&Y)bridge(P,Y,S,w);
-    const ends=[[pts[0],ys&&ys[0]],[pts[pts.length-1],ys&&ys[ys.length-1]]];
-    if(car)ends.forEach(([c,y])=>disc(c,y,w/2,kind,w));
-    /* fortau langs bilveier som er brede nok (ikke på broer) */
-    if((kind===0||(kind===1&&w>=5))&&!br&&!div){const sw=1.9;ribbon(pts,ys,-w/2-sw,-w/2+.15,5,sw);ribbon(pts,ys,w/2-.15,w/2+sw,5,sw);
-      ends.forEach(([c,y])=>disc(c,y,w/2+sw,5,sw));}
+    const sw=(kind===0||(kind===1&&w>=5))&&!br&&!div?1.9:0;
+    /* fortau langs bilveier som er brede nok (ikke på broer eller i midtdeleren) */
+    if(sw){ribbon(pts,ys,-w/2-sw,-w/2+.15,5,sw,[id,-1]);ribbon(pts,ys,w/2-.15,w/2+sw,5,sw,[id,-1]);}
+    if(car&&ys)[0,1].forEach(e=>{const order=e?pts.map((_,i)=>pts.length-1-i):pts.map((_,i)=>i),c=pts[order[0]];let d=0,j=1;
+      for(;j<order.length-1;j++){d+=Math.hypot(pts[order[j]][0]-pts[order[j-1]][0],pts[order[j]][1]-pts[order[j-1]][1]);if(d>=5)break;}
+      j=Math.min(j,order.length-1);const q=pts[order[j]],key=Math.round(c[0]*2)+','+Math.round(c[1]*2);
+      (nodes.get(key)||nodes.set(key,[]).get(key)).push({c,y:ys[order[0]],dx:q[0]-c[0],dz:q[1]-c[1],dy:ys[order[j]]-ys[order[0]],w,kind,sw});});
   });
+  nodes.forEach(L=>{const c=L[0].c,y0=L.reduce((a,e)=>a+e.y,0)/L.length;let a=1,b=0,d=1,r1=0,r2=0;
+    L.forEach(e=>{a+=e.dx*e.dx;b+=e.dx*e.dz;d+=e.dz*e.dz;r1+=e.dx*e.dy;r2+=e.dz*e.dy;});
+    const det=a*d-b*b,g=[(d*r1-b*r2)/det,(a*r2-b*r1)/det],kind=Math.min(...L.map(e=>e.kind)),r=Math.max(...L.map(e=>e.w/2));
+    disc(c,y0,r,kind,r*2,g);const sr=Math.max(...L.map(e=>e.sw?e.w/2+e.sw:0));if(sr)disc(c,y0,sr,5,1.9,g);});
   /* gangfelt: hvite striper over veien, 3 m dype */
   (D.crossings||[]).forEach(([x,z,y,a,w])=>{const dx=Math.cos(a),dz=Math.sin(a);ribbon([[x-dx*1.5,z-dz*1.5],[x+dx*1.5,z+dz*1.5]],[y,y],-w/2+.3,w/2-.3,7,w-.6);});
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(RP,3));g.setAttribute('aR',new T.Float32BufferAttribute(RA,4));
@@ -202,7 +222,6 @@ float rh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
        vec3 c;
        if(k<1.5){ /* asfalt, kantstein, stiplet midtstripe på hovedveier */
          c=vec3(.042,.043,.047)*mix(1.,.88+.24*g1,nf)*(.9+.2*g2);
-         c=mix(c,vec3(.2,.195,.185),step(w*.5-.2,ax)*ln);
          if(k<.5)c=mix(c,vec3(.42,.4,.33),step(ax,.07)*step(.55,fract(u/6.))*ln);}
        else if(k<2.5){ /* heller 60x40 cm */
          vec2 q=vec2(u/.6,x/.4);vec2 f=abs(fract(q)-.5);float gap=step(.46,max(f.x,f.y));
@@ -213,7 +232,7 @@ float rh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
          c=vec3(.11,.07,.04)*mix(1.,(.75+.5*rh(vec2(pl,0.)))*(1.-.6*gap),nf);}
        else if(k<5.5){ /* fortau: betongheller, kantstein mot veien */
          vec2 q=vec2(u/.5,x/.5);vec2 f=abs(fract(q)-.5);float gap=step(.47,max(f.x,f.y));
-         c=vec3(.17,.165,.155)*mix(1.,(.9+.2*rh(floor(q)))*(1.-.3*gap),nf);}
+         c=vec3(.17,.165,.155)*mix(1.,(.9+.2*rh(floor(q)))*(1.-.3*gap),nf);c=mix(c,vec3(.21,.205,.195),step(w*.5-.15,ax));}
        else if(k<6.5){c=vec3(.2,.2,.21);}  /* betong (broer) */
        else{ /* gangfelt: hvite striper på tvers */
          c=mix(vec3(.042,.043,.047),vec3(.5,.49,.45),step(.5,fract(x/1.))*ln);}
