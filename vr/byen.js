@@ -18,7 +18,7 @@ function H(x,z){
   const fx=clamp((x+half)/step,0,G-1.001),fz=clamp((z+half)/step,0,G-1.001),ix=Math.floor(fx),iz=Math.floor(fz),ax=fx-ix,az=fz-iz,i=iz*G+ix;
   return (HG[i]*(1-ax)+HG[i+1]*ax)*(1-az)+(HG[i+G]*(1-ax)+HG[i+G+1]*ax)*az;
 }
-let sigLamps=null;const busStops=[];const SEA=0,QS=new URLSearchParams(location.search); /* ?veier=0 ?relieff=0 ?brostein=0 for å finne hva som koster på telefonen */
+let sigLamps=null,sigGroup=[],traffic=null;const sigPhase=(t,g)=>{const p=(t+(g?8:0))%16;return p<7?2:p<8?1:0;};const busStops=[];const SEA=0,QS=new URLSearchParams(location.search); /* ?veier=0 ?relieff=0 ?brostein=0 for å finne hva som koster på telefonen */
 /* kaia foran Bryggen (fra tools/city/frontrow.py): u=x·a, s=x·s', fronten er u=f(s). E = avstand ut til vannkanten, Y = kaihøyde */
 const Q=D.quay?(()=>{const q=D.quay,ax=q.a[0],az=q.a[1],sx=-az,sz=ax,f=s=>(q.c[0]*s+q.c[1])*s+q.c[2];
   const sA=Math.floor(q.s0-14),N=Math.ceil(q.s1+14-sA)+1,E0=new Float32Array(N),Y0=new Float32Array(N),E=new Float32Array(N),Y=new Float32Array(N);
@@ -189,7 +189,7 @@ if(D.roads&&QS.get('veier')!=='0'){
     const pts=[];for(let i=0;i<f.length;i+=2)pts.push([f[i]/10,f[i+1]/10]);
     const car=kind<2,ys=(car||br)&&yy?yy.map(v=>v/100):null,pri=car?(2-kind)*100+w:-1;
     if(kind===4)w=Math.max(w,2.4);
-    const k=br&&!car?2:kind;
+    const k=br&&!car?6:kind; /* gangbruer i betong (heller ville blitt skåret bort av bilvei-masken under) */
     const [P,Y,S]=ribbon(pts,ys,-w/2,w/2,k,w,car&&!br?[id,pri]:null);
     if(br&&Y)bridge(P,Y,S,w);
     const sw=(kind===0||(kind===1&&w>=5))&&!br&&!div?1.9:0;
@@ -228,16 +228,22 @@ if(D.roads&&QS.get('veier')!=='0'){
     if(st.n)busStops.push([r.P[k][0],r.P[k][1],st.n]);});
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(RP,3));g.setAttribute('aR',new T.Float32BufferAttribute(RA,4));
   g.setAttribute('normal',new T.Float32BufferAttribute(RN,3));g.setIndex(RI);
+  /* bilvei-maske: fortau, heller og stier tegnes ikke der det er bilvei (ellers stikker de opp gjennom asfalten i kryss i bakker) */
+  const MK=2048,mkc=document.createElement('canvas');mkc.width=mkc.height=MK;{const c=mkc.getContext('2d'),sc=MK/(2*half);c.fillStyle='#000';c.fillRect(0,0,MK,MK);
+    c.strokeStyle='#fff';c.lineCap='round';c.lineJoin='round';
+    D.roads.forEach(([kind,w,f,yy,br])=>{if(kind>1||br)return;c.lineWidth=Math.max(1,w-.8)*sc;c.beginPath();for(let i=0;i<f.length;i+=2){const x=(f[i]/10+half)*sc,y=(f[i+1]/10+half)*sc;i?c.lineTo(x,y):c.moveTo(x,y);}c.stroke();});}
+  const mkTex=new T.CanvasTexture(mkc);mkTex.flipY=false;mkTex.generateMipmaps=false;mkTex.minFilter=T.LinearFilter;
   const m=new T.MeshLambertMaterial({color:0xffffff});
-  m.onBeforeCompile=sh=>{
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aR;varying vec4 vR;varying float vDd;')
-      .replace('#include <project_vertex>','#include <project_vertex>\nvR=aR;vDd=length(mvPosition.xyz);');
+  m.onBeforeCompile=sh=>{sh.uniforms.uMask={value:mkTex};sh.uniforms.uHalf={value:half};
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aR;varying vec4 vR;varying float vDd;varying vec2 vXZ;')
+      .replace('#include <project_vertex>','#include <project_vertex>\nvR=aR;vDd=length(mvPosition.xyz);vXZ=position.xz;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-varying vec4 vR;varying float vDd;
+varying vec4 vR;varying float vDd;varying vec2 vXZ;uniform sampler2D uMask;uniform float uHalf;
 float rh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rh(i),rh(i+vec2(1,0)),f.x),mix(rh(i+vec2(0,1)),rh(i+vec2(1,1)),f.x),f.y);}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
       {float u=vR.x,w=vR.z,k=floor(vR.w+.5),x=(vR.y-.5)*w,ax=abs(x);
+       if((k>1.5&&k<3.5)||(k>4.5&&k<5.5)){if(texture2D(uMask,(vXZ+uHalf)/(2.*uHalf)).r>.5)discard;}
        float nf=1.-smoothstep(10.,40.,vDd),ln=1.-smoothstep(30.,110.,vDd);
        float g1=.5*vn(vec2(u,x)*7.)+.5*vn(vec2(u,x)*2.3+17.);
        vec2 sp=vec2(u,x)*.7,si=floor(sp),sf=fract(sp);sf=sf*sf*(3.-2.*sf);
@@ -271,11 +277,13 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rh(i)
   scene.add(new T.Mesh(g,m));
   /* lyskryss: stolpe på høyre side med lyshode; rødt, gult og grønt skifter i takt (16 s) */
   const sig=D.signals||[];
-  if(sig.length){const pole=[],head=[];sig.forEach(([x,z,y,a,w])=>{const nx=-Math.sin(a),nz=Math.cos(a),o=w/2+.7;pole.push([x+nx*o,z+nz*o,y,a]);});
-    const mk=(geo,mat,dy)=>{const m=new T.InstancedMesh(geo,mat,pole.length),o=new T.Object3D();pole.forEach((p,k)=>{o.position.set(p[0],p[2]+dy,p[1]);o.rotation.set(0,-p[3],0);o.updateMatrix();m.setMatrixAt(k,o.matrix);});scene.add(m);return m;};
+  /* to grupper per kryss: veier på tvers av hverandre har grønt etter tur (gruppe 0 grønt 0–7 s, gruppe 1 grønt 8–15 s av 16) */
+  sigGroup=sig.map(()=>0);{const done=sig.map(()=>false);sig.forEach((a,i)=>{if(done[i])return;const a0=a[3];sig.forEach((b,j)=>{if(!done[j]&&Math.hypot(a[0]-b[0],a[1]-b[1])<45){done[j]=true;sigGroup[j]=Math.abs(Math.sin(b[3]-a0))>.707?1:0;}});});}
+  if(sig.length){const pole=[],head=[];sig.forEach(([x,z,y,a,w],i)=>{const nx=-Math.sin(a),nz=Math.cos(a),o=w/2+.7;pole.push([x+nx*o,z+nz*o,y,a,sigGroup[i]]);});
+    const mk=(geo,mat,dy,g)=>{const L=g==null?pole:pole.filter(p=>p[4]===g),m=new T.InstancedMesh(geo,mat,Math.max(1,L.length)),o=new T.Object3D();m.count=L.length;L.forEach((p,k)=>{o.position.set(p[0],p[2]+dy,p[1]);o.rotation.set(0,-p[3],0);o.updateMatrix();m.setMatrixAt(k,o.matrix);});scene.add(m);return m;};
     mk(new T.CylinderGeometry(.06,.07,3.3,8).translate(0,1.65,0),new T.MeshLambertMaterial({color:C(0x2a2d30)}),0);
     mk(new T.BoxGeometry(.34,1.0,.28),new T.MeshLambertMaterial({color:C(0x1a1c1e)}),2.9);
-    sigLamps=[[0xff2a1a,3.22],[0xffb020,2.9],[0x30ff70,2.58]].map(([c,dy])=>{const mat=new T.MeshBasicMaterial({color:C(c)});mat.userData.c=C(c);mk(new T.BoxGeometry(.2,.2,.32),mat,dy);return mat;});}
+    sigLamps=[0,1].map(g=>[[0xff2a1a,3.22],[0xffb020,2.9],[0x30ff70,2.58]].map(([c,dy])=>{const mat=new T.MeshBasicMaterial({color:C(c)});mat.userData.c=C(c);mk(new T.BoxGeometry(.2,.2,.32),mat,dy,g);return mat;}));}
   /* holdeplasskilt: stolpe med skilt (buss på blått og navnet), sanntidsskjerm der NVDB sier det finnes */
   if(stopSigns.length){const cv=document.createElement('canvas'),CW=256,CH=160,cols=8,rows=Math.ceil(stopSigns.length/cols);cv.width=CW*cols;cv.height=CH*rows;const x2=cv.getContext('2d');
     stopSigns.forEach((s,i)=>{const ox=(i%cols)*CW,oy=Math.floor(i/cols)*CH;
@@ -317,6 +325,8 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rh(i)
       put(light,i,0,2.3,0,L*.8,1,Dp*.5);D.lamps.push([x,z,2.35]);});}
 }
 
+/* biler og busser (trafikk.js); ?trafikk=0 slår av */
+if(window.makeTraffic&&D.roads&&QS.get('veier')!=='0'&&QS.get('trafikk')!=='0')traffic=makeTraffic(X,{scene,roads:D.roads,signals:D.signals,sigGroup,phase:sigPhase,stops:D.stops,glowTex,nCars:+(QS.get('biler')||36),nBus:5});
 /* ---------- bygninger ---------- */
 function clipHalf(poly,nx,nz,d){/* behold punkter der nx*u+nz*v+d >= 0 (Sutherland–Hodgman) */
   const out=[],n=poly.length;if(!n)return out;
@@ -705,7 +715,7 @@ const credit=D.credit,told=[];
 return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:{bloom:.75},
   move:{speed:3.4,flight:false,ground:(x,z)=>ground(x,z)+1.7,limit:half*1.5,collide:collideCity},
   help:(name==='bryggen'?'Bryggen i Bergen, bygd fra åpne kartdata. ':'Området rundt Hellen skole, bygd fra åpne kartdata. ')+'Gå med «Gå»-knappen eller ved å gå på stedet. Finn 8 stjerner ved kjente bygg. Kart: '+credit+(name==='bryggen'?' Fasadene på kairekka: «Bryggen panorama» av Petr Šmerkl (Wikimedia Commons, CC BY-SA 3.0), bearbeidet.':''),
-  debug:{D,H,walls,roofs,Q},
+  debug:{D,H,walls,roofs,Q,get traffic(){return traffic;}},
   /* lyd: fjern bybrus, vind, båtplask nær sjøen og måker i ulike retninger */
   audioLayer(){
     const c=AU.ctx,out=c.createGain();out.gain.value=0;out.connect(AU.master);
@@ -728,6 +738,7 @@ return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:
     /* holdeplassnavn når du kommer til en holdeplass */
     busStops.forEach(b=>{if(Math.hypot(rp.x-b[0],rp.z-b[1])<9){if(!b[3]){b[3]=1;toast('🚏 '+b[2],3);}}else if(Math.hypot(rp.x-b[0],rp.z-b[1])>40)b[3]=0;});
     waterU.uTime.value=t;winU.uTime.value=t;sky.position.copy(rig.position);stars.position.copy(rig.position);
-    if(sigLamps){const p=t%16,on=[p>=8&&p<15,p>=15||(p>=7&&p<8),p<7];sigLamps.forEach((m,i)=>m.color.copy(m.userData.c).multiplyScalar(on[i]?1:.07));}}
+    if(sigLamps)sigLamps.forEach((G,g)=>{const ph=sigPhase(t,g),on=[ph===0,ph===1,ph===2];G.forEach((m,i)=>m.color.copy(m.userData.c).multiplyScalar(on[i]?1:.07));});
+    if(traffic)traffic.update(t,dt);}
 };
 };

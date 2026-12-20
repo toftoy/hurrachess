@@ -500,6 +500,9 @@ if nv:
         if tv not in ('Enkel bilveg', 'Kanalisert veg', 'Rampe', 'Gågate') or lv not in ('Vegtrase og kjørebane', 'Kjørebane'): continue
         cat = ((s.get('vegsystemreferanse') or {}).get('vegsystem') or {}).get('vegkategori')
         nf = len([f for f in (s.get('feltoversikt') or []) if re.match(r'^\d+[SK]?$', f)])
+        # kjøreretning: odde felt går i metreringsretningen (= retningen på geometrien), like felt mot
+        fm = [int(re.match(r'^(\d+)', f).group(1)) for f in (s.get('feltoversiktMetreringsretning') or []) if re.match(r'^\d+', f) and 'V' not in f and 'H' not in f]
+        lanes = [sum(1 for f in fm if f % 2), sum(1 for f in fm if f % 2 == 0)] if fm else [1, 1]
         big = cat in ('E', 'R', 'F')
         w = (nf * 3.25 + 1.0) if big and nf else (nf * 3.0 + .5 if nf else 3.5)
         kind = 2 if tv == 'Gågate' else (0 if big and tv != 'Rampe' and nf >= 2 else 1)
@@ -532,7 +535,7 @@ if nv:
                         for k in range(1, len(y) - 1):
                             ww = np.exp(-((d - d[k]) / 3) ** 2); ys[k] = (ww * y).sum() / ww.sum()
                         y = ys
-                    nvRoads.append([kind, round(w, 1), [int(round(v * 10)) for q in seg[:, :2] for v in q], [int(round(v * 100)) for v in y], 1 if tag[i] == 'b' else 0, 1 if lv == 'Kjørebane' else 0])
+                    nvRoads.append([kind, round(w, 1), [int(round(v * 10)) for q in seg[:, :2] for v in q], [int(round(v * 100)) for v in y], 1 if tag[i] == 'b' else 0, 1 if lv == 'Kjørebane' else 0, lanes])
                     nvLines.append(LineString(seg[:, :2]))
             i = j + 1
     from shapely.ops import unary_union as _uu
