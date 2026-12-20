@@ -18,7 +18,7 @@ function H(x,z){
   const fx=clamp((x+half)/step,0,G-1.001),fz=clamp((z+half)/step,0,G-1.001),ix=Math.floor(fx),iz=Math.floor(fz),ax=fx-ix,az=fz-iz,i=iz*G+ix;
   return (HG[i]*(1-ax)+HG[i+1]*ax)*(1-az)+(HG[i+G]*(1-ax)+HG[i+G+1]*ax)*az;
 }
-const SEA=0,QS=new URLSearchParams(location.search); /* ?veier=0 ?relieff=0 ?brostein=0 for å finne hva som koster på telefonen */
+let sigLamps=null;const SEA=0,QS=new URLSearchParams(location.search); /* ?veier=0 ?relieff=0 ?brostein=0 for å finne hva som koster på telefonen */
 /* kaia foran Bryggen (fra tools/city/frontrow.py): u=x·a, s=x·s', fronten er u=f(s). E = avstand ut til vannkanten, Y = kaihøyde */
 const Q=D.quay?(()=>{const q=D.quay,ax=q.a[0],az=q.a[1],sx=-az,sz=ax,f=s=>(q.c[0]*s+q.c[1])*s+q.c[2];
   const sA=Math.floor(q.s0-14),N=Math.ceil(q.s1+14-sA)+1,E0=new Float32Array(N),Y0=new Float32Array(N),E=new Float32Array(N),Y=new Float32Array(N);
@@ -50,7 +50,14 @@ scene.add(new T.AmbientLight(C(0x404860),.25));
 
 let terrM;
 /* høyden i terrengets hjørnepunkter (sjø senket, bakken under kaidekket senket), og eksakt høyde på trekantene (samme diagonal som meshet) */
-function vtxH(x,z){let y=H(x,z);if(y<.12)y=-.8;if(Q&&y>-.5){const dk=Q.deck(x,z);if(dk>-90)y=Math.min(y,dk-.3);}return y;}
+/* bilveier skjærer/fyller terrenget: hjørnepunkter innen bredde/2+2,3 m fra en bilvei får veiens høyde −.18 (nærmeste vei vinner) */
+const RO=new Float32Array(G*G).fill(NaN),RD=new Float32Array(G*G).fill(1e9);
+if(D.roads&&QS.get('veier')!=='0')D.roads.forEach(([kind,w,f,yy,br])=>{if(kind>1||br||!yy)return;const R=w/2+2.3;
+  for(let i=0;i<f.length-2;i+=2){const ax=f[i]/10,az=f[i+1]/10,bx=f[i+2]/10,bz=f[i+3]/10,ya=yy[i/2]/100,yb=yy[i/2+1]/100,ex=bx-ax,ez=bz-az,l2=ex*ex+ez*ez||1;
+    const i0=Math.max(0,Math.floor((Math.min(ax,bx)-R+half)/step)),i1=Math.min(G-1,Math.ceil((Math.max(ax,bx)+R+half)/step)),j0=Math.max(0,Math.floor((Math.min(az,bz)-R+half)/step)),j1=Math.min(G-1,Math.ceil((Math.max(az,bz)+R+half)/step));
+    for(let j=j0;j<=j1;j++)for(let k=i0;k<=i1;k++){const x=-half+k*step,z=-half+j*step,t=Math.min(1,Math.max(0,((x-ax)*ex+(z-az)*ez)/l2)),d=Math.hypot(x-ax-ex*t,z-az-ez*t);
+      const n=j*G+k;if(d<R&&d<RD[n]){RD[n]=d;RO[n]=ya+(yb-ya)*t-.18;}}}});
+function vtxH(x,z){let y=H(x,z);{const k=Math.round((x+half)/step),j=Math.round((z+half)/step);if(k>=0&&j>=0&&k<G&&j<G&&!isNaN(RO[j*G+k])&&y>=.12)y=RO[j*G+k];}if(y<.12)y=-.8;if(Q&&y>-.5){const dk=Q.deck(x,z);if(dk>-90)y=Math.min(y,dk-.3);}return y;}
 function Ht(x,z){const fx=clamp((x+half)/step,0,G-1.001),fz=clamp((z+half)/step,0,G-1.001),ix=Math.floor(fx),iz=Math.floor(fz),ax=fx-ix,az=fz-iz;
   const X=-half+ix*step,Z=-half+iz*step,ha=vtxH(X,Z),hb=vtxH(X+step,Z),hc=vtxH(X,Z+step),hd=vtxH(X+step,Z+step);
   return ax+az<=1?ha+(hb-ha)*ax+(hc-ha)*az:hd+(hc-hd)*(1-ax)+(hb-hd)*(1-az);}
@@ -120,42 +127,65 @@ const sea=new T.Mesh(new T.PlaneGeometry(9000,9000).rotateX(-Math.PI/2),waterM);
 D.water.forEach(w=>{const pts=[];for(let i=0;i<w.r.length;i+=2)pts.push(new T.Vector2(w.r[i]/10,-w.r[i+1]/10));
   const g=new T.ShapeGeometry(new T.Shape(pts)).rotateX(-Math.PI/2);const m=new T.Mesh(g,waterM);m.position.y=w.y;scene.add(m);});
 
-/* ---------- veier som geometri: skarpe bånd over den malte bakken. Asfalt med kantstein og midtstripe, fortau langs bilveiene,
-   heller på gangveier, grus på stier, treplanker i smugene på Bryggen. Alt i ett mesh; mønstrene tegnes i shaderen ---------- */
+/* ---------- veier som geometri: skarpe bånd over den malte bakken. Bilveier har egen høyde fra DTM 1 m (glattet langs veien, build.py),
+   og terrenget tilpasses dem (RO, se vtxH). Asfalt med kantstein og midtstripe, fortau, heller, grus, treplanker, gangfelt og broer
+   (dekke, sider, rekkverk og søyler). Alt i ett mesh; mønstrene tegnes i shaderen ---------- */
 if(D.roads&&QS.get('veier')!=='0'){
-  const RP=[],RA=[],RI=[],MAXL=step*.7;
-  /* lag: høyere tall vinner i kryss (bilvei over fortau) */
-  const LIFT=[.11,.1,.07,.05,.075,.065];
-  function ribbon(pts,ys,o0,o1,kind,w){
-    /* tett ut punktene så båndet følger terrengtrekantene */
-    const P=[],Y=[];for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(l/MAXL));
+  const RP=[],RA=[],RN=[],RI=[],MAXL=step*.7;
+  /* lag: høyere tall vinner i kryss (bilvei over fortau, gangfelt over bilvei) */
+  const LIFT=[.11,.1,.07,.05,.075,.065,0,.125];
+  const terrY=(x,z)=>Math.max(Ht(x,z),Q?Q.deck(x,z)-.03:-99,SEA+.1);
+  function dense(pts,ys){const P=[],Y=[];for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(l/MAXL));
       for(let k=0;k<n;k++){const t=k/n;P.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);if(ys)Y.push(ys[i]+(ys[i+1]-ys[i])*t);}}
-    P.push(pts[pts.length-1]);if(ys)Y.push(ys[ys.length-1]);
-    const base=RP.length/3;let u=0;
-    for(let i=0;i<P.length;i++){const p=P[i],a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)];
-      let dx=b[0]-a[0],dz=b[1]-a[1];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
-      /* skjøt: snitt av naboretningene, forlenget med 1/cos (maks 2) */
-      let m=1;if(i>0&&i<P.length-1){const ex=p[0]-a[0],ez=p[1]-a[1],el=Math.hypot(ex,ez)||1;m=Math.min(2,1/Math.max(.5,(ex*dx+ez*dz)/el));}
-      if(i>0)u+=Math.hypot(p[0]-P[i-1][0],p[1]-P[i-1][1]);
-      [o0,o1].forEach((o,k)=>{const x=p[0]-dz*o*m,z=p[1]+dx*o*m;const y=(ys?Y[i]:Math.max(Ht(x,z),Q?Q.deck(x,z)-.03:-99,SEA+.1))+LIFT[kind];
-        RP.push(x,y,z);RA.push(u,k,w,kind);});
+    P.push(pts[pts.length-1]);if(ys)Y.push(ys[ys.length-1]);return [P,ys?Y:null];}
+  /* sideretning per punkt (snitt av naboretningene, forlenget med 1/cos, maks 2) */
+  function sides(P){return P.map((p,i)=>{const a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)];let dx=b[0]-a[0],dz=b[1]-a[1];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+      let m=1;if(i>0&&i<P.length-1){const ex=p[0]-a[0],ez=p[1]-a[1],el=Math.hypot(ex,ez)||1;m=Math.min(2,1/Math.max(.5,(ex*dx+ez*dz)/el));}return [-dz*m,dx*m,dx,dz];});}
+  function ribbon(pts,ys,o0,o1,kind,w){
+    const [P,Y]=dense(pts,ys),S=sides(P),base=RP.length/3;let u=0;
+    for(let i=0;i<P.length;i++){const p=P[i];if(i>0)u+=Math.hypot(p[0]-P[i-1][0],p[1]-P[i-1][1]);
+      [o0,o1].forEach((o,k)=>{const x=p[0]+S[i][0]*o,z=p[1]+S[i][1]*o;RP.push(x,(Y?Y[i]:terrY(x,z))+LIFT[kind],z);RA.push(u,k,w,kind);RN.push(0,1,0);});
       if(i<P.length-1){const q=base+i*2;RI.push(q,q+1,q+2,q+1,q+3,q+2);}}
-  }
-  function disc(c,y0,r,kind,w){const base=RP.length/3;const y=(y0!=null?y0:Math.max(Ht(c[0],c[1]),Q?Q.deck(c[0],c[1])-.03:-99,SEA+.1))+LIFT[kind]-.002;
-    RP.push(c[0],y,c[1]);RA.push(0,.5,w,kind);
-    for(let k=0;k<10;k++){const a=k/10*Math.PI*2;RP.push(c[0]+Math.cos(a)*r,y,c[1]+Math.sin(a)*r);RA.push(0,.5,w,kind);RI.push(base,base+1+k,base+1+(k+1)%10);}}
-  D.roads.forEach(([kind,w,f,yy])=>{
-    const pts=[];for(let i=0;i<f.length;i+=2)pts.push([f[i]/10,f[i+1]/10]);const ys=yy?yy.map(v=>v/100):null;
+    return [P,Y,S];}
+  function disc(c,y,r,kind,w){const base=RP.length/3;y=(y!=null?y:terrY(c[0],c[1]))+LIFT[kind]-.002;
+    RP.push(c[0],y,c[1]);RA.push(0,.5,w,kind);RN.push(0,1,0);
+    for(let k=0;k<10;k++){const a=k/10*Math.PI*2;RP.push(c[0]+Math.cos(a)*r,y,c[1]+Math.sin(a)*r);RA.push(0,.5,w,kind);RN.push(0,1,0);RI.push(base,base+1+k,base+1+(k+1)%10);}}
+  function quadR(a,b,c,d,kind){/* a,b,c,d mot klokka sett fra forsiden; normal fra kryssproduktet */
+    const e1=V3().subVectors(b,a),e2=V3().subVectors(d,a),n=V3().crossVectors(e1,e2).normalize(),base=RP.length/3;
+    [a,b,c,d].forEach(p=>{RP.push(p.x,p.y,p.z);RA.push(0,.5,1,kind);RN.push(n.x,n.y,n.z);});RI.push(base,base+1,base+2,base,base+2,base+3);}
+  function boxR(c,X,Y,Z,kind){const P=(i,j,k)=>V3().copy(c).addScaledVector(X,i).addScaledVector(Y,j).addScaledVector(Z,k);
+    quadR(P(-1,-1,1),P(1,-1,1),P(1,1,1),P(-1,1,1),kind);quadR(P(1,-1,-1),P(-1,-1,-1),P(-1,1,-1),P(1,1,-1),kind);
+    quadR(P(1,-1,1),P(1,-1,-1),P(1,1,-1),P(1,1,1),kind);quadR(P(-1,-1,-1),P(-1,-1,1),P(-1,1,1),P(-1,1,-1),kind);quadR(P(-1,1,1),P(1,1,1),P(1,1,-1),P(-1,1,-1),kind);}
+  /* bro: sider og underside av dekket, rekkverk (betong), søyler ned til bakken der det er luft under */
+  function bridge(P,Y,S,w){const h=w>4?.9:.45,hw=w/2+.3;let lastP=-99,u=0;
+    for(let i=0;i<P.length-1;i++){const A=P[i],B=P[i+1],ya=Y[i]+LIFT[0],yb=Y[i+1]+LIFT[0];u+=Math.hypot(B[0]-A[0],B[1]-A[1]);
+      const L=(p,s,o,y)=>V3(p[0]+s[0]*o,y,p[1]+s[1]*o);
+      [-1,1].forEach(sd=>{const o=sd*hw;
+        const a=L(A,S[i],o,ya-h),b=L(B,S[i+1],o,yb-h),c=L(B,S[i+1],o,yb+.95),d=L(A,S[i],o,ya+.95);
+        if(sd>0)quadR(a,b,c,d,6);else quadR(b,a,d,c,6);
+        const o2=sd*(hw-.25),a2=L(A,S[i],o2,ya),b2=L(B,S[i+1],o2,yb),c2=L(B,S[i+1],o2,yb+.95),d2=L(A,S[i],o2,ya+.95);
+        if(sd>0)quadR(b2,a2,d2,c2,6);else quadR(a2,b2,c2,d2,6);
+        quadR(L(A,S[i],o2,ya+.95),L(B,S[i+1],o2,yb+.95),L(B,S[i+1],o,yb+.95),L(A,S[i],o,ya+.95),6);});
+      quadR(L(A,S[i],hw,ya-h),L(B,S[i+1],hw,yb-h),L(B,S[i+1],-hw,yb-h),L(A,S[i],-hw,ya-h),6);
+      if(u-lastP>18&&i>0){const g=Ht(A[0],A[1]);if(ya-h-g>2.5){lastP=u;const top=ya-h,hh=(top-g+1)/2;
+        boxR(V3(A[0],top-hh,A[1]),V3(.45,0,0),V3(0,hh,0),V3(0,0,.45),6);}}}}
+  D.roads.forEach(([kind,w,f,yy,br])=>{
+    const pts=[];for(let i=0;i<f.length;i+=2)pts.push([f[i]/10,f[i+1]/10]);
+    const car=kind<2,ys=(car||br)&&yy?yy.map(v=>v/100):null;
     if(kind===4)w=Math.max(w,2.4);
-    ribbon(pts,ys,-w/2,w/2,kind,w);
+    const k=br&&!car?2:kind;
+    const [P,Y,S]=ribbon(pts,ys,-w/2,w/2,k,w);
+    if(br&&Y)bridge(P,Y,S,w);
     const ends=[[pts[0],ys&&ys[0]],[pts[pts.length-1],ys&&ys[ys.length-1]]];
-    if(kind<2)ends.forEach(([c,y])=>disc(c,y,w/2,kind,w));
+    if(car)ends.forEach(([c,y])=>disc(c,y,w/2,kind,w));
     /* fortau langs bilveier som er brede nok (ikke på broer) */
-    if((kind===0||(kind===1&&w>=5))&&!ys){const sw=1.9;ribbon(pts,null,-w/2-sw,-w/2+.15,5,sw);ribbon(pts,null,w/2-.15,w/2+sw,5,sw);
-      ends.forEach(([c])=>disc(c,null,w/2+sw,5,sw));}
+    if((kind===0||(kind===1&&w>=5))&&!br){const sw=1.9;ribbon(pts,ys,-w/2-sw,-w/2+.15,5,sw);ribbon(pts,ys,w/2-.15,w/2+sw,5,sw);
+      ends.forEach(([c,y])=>disc(c,y,w/2+sw,5,sw));}
   });
+  /* gangfelt: hvite striper over veien, 3 m dype */
+  (D.crossings||[]).forEach(([x,z,y,a,w])=>{const dx=Math.cos(a),dz=Math.sin(a);ribbon([[x-dx*1.5,z-dz*1.5],[x+dx*1.5,z+dz*1.5]],[y,y],-w/2+.3,w/2-.3,7,w-.6);});
   const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(RP,3));g.setAttribute('aR',new T.Float32BufferAttribute(RA,4));
-  g.setAttribute('normal',new T.Float32BufferAttribute(new Float32Array(RP.length).map((v,i)=>i%3===1?1:0),3));g.setIndex(RI);
+  g.setAttribute('normal',new T.Float32BufferAttribute(RN,3));g.setIndex(RI);
   const m=new T.MeshLambertMaterial({color:0xffffff});
   m.onBeforeCompile=sh=>{
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aR;varying vec4 vR;varying float vDd;')
@@ -181,11 +211,21 @@ float rh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
        else if(k<4.5){ /* treplanker på tvers */
          float pl=floor(u/.24),gap=step(.88,fract(u/.24));
          c=vec3(.11,.07,.04)*mix(1.,(.75+.5*rh(vec2(pl,0.)))*(1.-.6*gap),nf);}
-       else{ /* fortau: betongheller, kantstein mot veien */
+       else if(k<5.5){ /* fortau: betongheller, kantstein mot veien */
          vec2 q=vec2(u/.5,x/.5);vec2 f=abs(fract(q)-.5);float gap=step(.47,max(f.x,f.y));
          c=vec3(.17,.165,.155)*mix(1.,(.9+.2*rh(floor(q)))*(1.-.3*gap),nf);}
+       else if(k<6.5){c=vec3(.2,.2,.21);}  /* betong (broer) */
+       else{ /* gangfelt: hvite striper på tvers */
+         c=mix(vec3(.042,.043,.047),vec3(.5,.49,.45),step(.5,fract(x/1.))*ln);}
        diffuseColor.rgb=c;}`);};
   scene.add(new T.Mesh(g,m));
+  /* lyskryss: stolpe på høyre side med lyshode; rødt, gult og grønt skifter i takt (16 s) */
+  const sig=D.signals||[];
+  if(sig.length){const pole=[],head=[];sig.forEach(([x,z,y,a,w])=>{const nx=-Math.sin(a),nz=Math.cos(a),o=w/2+.7;pole.push([x+nx*o,z+nz*o,y,a]);});
+    const mk=(geo,mat,dy)=>{const m=new T.InstancedMesh(geo,mat,pole.length),o=new T.Object3D();pole.forEach((p,k)=>{o.position.set(p[0],p[2]+dy,p[1]);o.rotation.set(0,-p[3],0);o.updateMatrix();m.setMatrixAt(k,o.matrix);});scene.add(m);return m;};
+    mk(new T.CylinderGeometry(.06,.07,3.3,8).translate(0,1.65,0),new T.MeshLambertMaterial({color:C(0x2a2d30)}),0);
+    mk(new T.BoxGeometry(.34,1.0,.28),new T.MeshLambertMaterial({color:C(0x1a1c1e)}),2.9);
+    sigLamps=[[0xff2a1a,3.22],[0xffb020,2.9],[0x30ff70,2.58]].map(([c,dy])=>{const mat=new T.MeshBasicMaterial({color:C(c)});mat.userData.c=C(c);mk(new T.BoxGeometry(.2,.2,.32),mat,dy);return mat;});}
 }
 
 /* ---------- bygninger ---------- */
@@ -565,6 +605,7 @@ return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:
   update(t,dt){
     /* navnet på stedet når du nærmer deg en stjerne */
     const rp=rig.position;D.orbs.forEach((o,i)=>{if(o[2]&&!told[i]&&Math.hypot(rp.x-o[0],rp.z-o[1])<28){told[i]=1;toast('📍 '+o[2],4);}});
-    waterU.uTime.value=t;winU.uTime.value=t;sky.position.copy(rig.position);stars.position.copy(rig.position);}
+    waterU.uTime.value=t;winU.uTime.value=t;sky.position.copy(rig.position);stars.position.copy(rig.position);
+    if(sigLamps){const p=t%16,on=[p>=8&&p<15,p>=15||(p>=7&&p<8),p<7];sigLamps.forEach((m,i)=>m.color.copy(m.userData.c).multiplyScalar(on[i]?1:.07));}}
 };
 };

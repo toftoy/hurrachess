@@ -457,13 +457,44 @@ for sg in ov['segment']:
         for ln in (piece.geoms if hasattr(piece, 'geoms') else [piece]):
             if ln.geom_type != 'LineString' or ln.length < .8: continue
             ln = ln.simplify(.25)
-            xy = np.array(ln.coords)
-            e = [kind, roadW.get(cl, 4), [int(round(v * 10)) for q in xy for v in q]]
+            # tett ut til maks 6 m, så høyden kan følge veien
+            pts = [np.array(ln.coords[0])]
+            for q in list(ln.coords)[1:]:
+                q = np.array(q); n = int(np.ceil(np.hypot(*(q - pts[-1])) / 6))
+                a = pts[-1]
+                for k in range(1, n + 1): pts.append(a + (q - a) * k / n)
+            xy = np.array(pts)
+            d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
             if tag == 'b':  # bro: rett linje mellom brohodene (DTM har ikke broa)
                 y0, y1 = float(hAt(xy[0, 0], xy[0, 1])), float(hAt(xy[-1, 0], xy[-1, 1]))
-                d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]); d /= d[-1] or 1
-                e.append([int(round((y0 + (y1 - y0) * t) * 100)) for t in d])
+                y = y0 + (y1 - y0) * d / (d[-1] or 1)
+            else:  # DTM 1 m langs veien, glattet over ca. 12 m; endepunktene står fast så kryss møtes
+                y = hAt(xy[:, 0], xy[:, 1]).astype(float)
+                if len(y) > 2:
+                    ys = y.copy()
+                    for i in range(1, len(y) - 1):
+                        w = np.exp(-((d - d[i]) / 6) ** 2); ys[i] = (w * y).sum() / w.sum()
+                    y = ys
+            e = [kind, roadW.get(cl, 4), [int(round(v * 10)) for q in xy for v in q], [int(round(v * 100)) for v in y], 1 if tag == 'b' else 0]
             roads.append(e)
+# lyskryss og fotgjengerfelt: punkt på nærmeste bilvei, med retning og bredde
+carSegs = [(LineString(np.array(r[2]).reshape(-1, 2) / 10), r) for r in roads if r[0] < 2 and not r[4]]
+from shapely.strtree import STRtree as _STR
+_tree = _STR([g for g, _ in carSegs])
+signals, crossings = [], []
+for p in ov['infrastructure']:
+    c = p.get('class')
+    if c not in ('traffic_signals', 'crossing'): continue
+    g = loc(p['geometry'])
+    if g.geom_type != 'Point' or not AREA.contains(g): continue
+    i = _tree.nearest(g); ln, r = carSegs[int(i)]
+    if ln.distance(g) > 3: continue
+    t = ln.project(g); a = ln.interpolate(max(0, t - 1)); b = ln.interpolate(min(ln.length, t + 1)); q = ln.interpolate(t)
+    ang = math.atan2(b.y - a.y, b.x - a.x)
+    yy = np.array(r[3]) / 100; dd = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.array(ln.coords), axis=0).T))])
+    y = float(np.interp(t, dd, yy))
+    (signals if c == 'traffic_signals' else crossings).append([round(q.x, 2), round(q.y, 2), round(y, 2), round(ang, 3), r[1]])
+print('lyskryss', len(signals), 'gangfelt', len(crossings))
 print('veier', len(roads), 'km', round(sum(LineString(np.array(r[2]).reshape(-1, 2) / 10).length for r in roads) / 1000, 1))
 
 from shapely.ops import unary_union
@@ -482,7 +513,7 @@ for B in blds:
 print('garasjeporter', ng)
 
 meta = {'name': name, 'half': half, 'G': G, 'step': step, 'terr': base64.b64encode(terr.tobytes()).decode(),
-        'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters, 'roads': roads,
+        'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters, 'roads': roads, 'signals': signals, 'crossings': crossings,
         'credit': 'Kartverket (høydedata DTM 1 m, CC BY 4.0) · Overture Maps Foundation / © OpenStreetMap-bidragsytere (ODbL)'}
 json.dump(meta, open(OUT + name + '.json', 'w'), separators=(',', ':'))
 import os
