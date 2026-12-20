@@ -823,17 +823,19 @@ function gaze(b,dt,looking){
   else b.dwell=Math.max(0,b.dwell-2*dt);
   b.disc.scale.setScalar(Math.max(.001,Math.min(1,b.dwell/b.need)));b.ring.rotation.z+=dt;
 }
-let last=performance.now(),tt=0,vigNow=0,paused=false,shadowTick=0,ftAvg=1/60,adaptT=0,goodT=0;
+let last=performance.now(),tt=0,vigNow=0,paused=false,shadowTick=0,ftAvg=1/60,adaptT=0,goodT=0,probe=null,capped=0;
 const qLock=QP.has('pr');
 function adapt(raw){
   if(qLock||document.hidden)return;ftAvg+=(Math.min(raw,.1)-ftAvg)*.05;adaptT+=raw;if(adaptT<2)return;adaptT=0;
-  if(ftAvg>1/52&&PR>1){PR=Math.max(1,PR-.25);resize();goodT=0;}
-  else if(ftAvg<1/58.5){goodT+=2;if(goodT>=8&&PR<DPR){PR=Math.min(DPR,PR+.25);resize();goodT=0;}}else goodT=0;
+  /* sjekk om forrige senking hjalp: hvis ikke er det et fps-tak (f.eks. strømsparing gir 30 fps), ikke for tung grafikk -> sett PR tilbake */
+  if(probe){const helped=ftAvg<probe.ft*.9;if(!helped){PR=probe.pr;resize();capped=Math.round(1/ftAvg);}probe=null;goodT=0;return;}
+  if(ftAvg>1/52&&PR>1&&!capped){probe={ft:ftAvg,pr:PR};PR=Math.max(1,PR-.25);resize();goodT=0;}
+  else if(ftAvg<1/58.5){capped=0;goodT+=2;if(goodT>=8&&PR<DPR){PR=Math.min(DPR,PR+.25);resize();goodT=0;}}else goodT=0;
 }
 let fpsN=0,fpsT=0;
 function frame(now){
   const raw=(now-last)/1000;last=now;
-  fpsN++;if(now-fpsT>1000){const el=$('perf');if(el)el.textContent=Math.round(fpsN*1000/(now-fpsT))+' fps · PR '+PR.toFixed(2)+' · '+renderer.info.render.triangles+' △'+(AU.ctx?' · lyd '+AU.ctx.state+' '+(AU.ctx.sampleRate/1000)+'k':' · lyd av')+(AU.micLevel>=0?' · mic '+(AU.micLevel*100).toFixed(1)+'%':(AU.micErr?' · mic av: '+AU.micErr:''));fpsN=0;fpsT=now;}
+  fpsN++;if(now-fpsT>1000){const el=$('perf');if(el)el.textContent=Math.round(fpsN*1000/(now-fpsT))+' fps'+(capped?' (tak '+capped+'? strømsparing)':'')+' · PR '+PR.toFixed(2)+' · '+renderer.info.render.triangles+' △'+(AU.ctx?' · lyd '+AU.ctx.state+' '+(AU.ctx.sampleRate/1000)+'k':' · lyd av')+(AU.micLevel>=0?' · mic '+(AU.micLevel*100).toFixed(1)+'%':(AU.micErr?' · mic av: '+AU.micErr:''));fpsN=0;fpsT=now;}
   if(!paused){adapt(raw);renderer.info.autoReset=false;renderer.info.reset();tick(Math.min(.05,raw));}
   requestAnimationFrame(frame);
 }

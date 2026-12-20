@@ -18,7 +18,7 @@ function H(x,z){
   const fx=clamp((x+half)/step,0,G-1.001),fz=clamp((z+half)/step,0,G-1.001),ix=Math.floor(fx),iz=Math.floor(fz),ax=fx-ix,az=fz-iz,i=iz*G+ix;
   return (HG[i]*(1-ax)+HG[i+1]*ax)*(1-az)+(HG[i+G]*(1-ax)+HG[i+G+1]*ax)*az;
 }
-const SEA=0;
+const SEA=0,QS=new URLSearchParams(location.search); /* ?veier=0 ?relieff=0 ?brostein=0 for å finne hva som koster på telefonen */
 /* kaia foran Bryggen (fra tools/city/frontrow.py): u=x·a, s=x·s', fronten er u=f(s). E = avstand ut til vannkanten, Y = kaihøyde */
 const Q=D.quay?(()=>{const q=D.quay,ax=q.a[0],az=q.a[1],sx=-az,sz=ax,f=s=>(q.c[0]*s+q.c[1])*s+q.c[2];
   const sA=Math.floor(q.s0-14),N=Math.ceil(q.s1+14-sA)+1,E0=new Float32Array(N),Y0=new Float32Array(N),E=new Float32Array(N),Y=new Float32Array(N);
@@ -72,7 +72,7 @@ function Ht(x,z){const fx=clamp((x+half)/step,0,G-1.001),fz=clamp((z+half)/step,
   for(let k=0;k<128*128;k++){const v=Math.min(255,Math.max(0,(nz[k]/1.875-.5)*260+128+(Math.random()-.5)*50));im.data[k*4]=im.data[k*4+1]=im.data[k*4+2]=v;im.data[k*4+3]=255;}
   dx.putImageData(im,0,0);const dT=new T.CanvasTexture(dc);dT.wrapS=dT.wrapT=T.RepeatWrapping;
   const m=new T.MeshLambertMaterial({map:gT});terrM=m;
-  m.onBeforeCompile=sh=>{sh.uniforms.uDet={value:dT};sh.uniforms.uCob={value:name==='bryggen'?1:0};
+  m.onBeforeCompile=sh=>{sh.uniforms.uDet={value:dT};sh.uniforms.uCob={value:name==='bryggen'&&QS.get('brostein')!=='0'?1:0};
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWp;varying float vNy,vDd;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;vNy=objectNormal.y;vDd=length(mvPosition.xyz);');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uDet;uniform float uCob;varying vec3 vWp;varying float vNy,vDd;')
       .replace('#include <map_fragment>',`#include <map_fragment>
@@ -122,7 +122,7 @@ D.water.forEach(w=>{const pts=[];for(let i=0;i<w.r.length;i+=2)pts.push(new T.Ve
 
 /* ---------- veier som geometri: skarpe bånd over den malte bakken. Asfalt med kantstein og midtstripe, fortau langs bilveiene,
    heller på gangveier, grus på stier, treplanker i smugene på Bryggen. Alt i ett mesh; mønstrene tegnes i shaderen ---------- */
-if(D.roads){
+if(D.roads&&QS.get('veier')!=='0'){
   const RP=[],RA=[],RI=[],MAXL=step*.7;
   /* lag: høyere tall vinner i kryss (bilvei over fortau) */
   const LIFT=[.11,.1,.07,.05,.075,.065];
@@ -460,7 +460,7 @@ if(FP.length){
   const rT=new T.TextureLoader().load('assets/city/'+name+'_fasader_n.jpg');rT.anisotropy=8;
   const fm=new T.MeshPhongMaterial({map:fT,emissiveMap:fT,emissive:C(0xffc890),shininess:8,specular:C(0x0c0c0c)});
   const sw=c=>c.replace(/vUv/g,'pUv');
-  fm.onBeforeCompile=sh=>{sh.uniforms.uRel={value:rT};
+  if(QS.get('relieff')==='0')fm.emissive=C(0x5a4c38);else fm.onBeforeCompile=sh=>{sh.uniforms.uRel={value:rT};
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec3 aT;attribute vec2 aS;varying vec3 vVT,vTv;varying vec2 vS;varying float vY;')
       .replace('#include <begin_vertex>',`#include <begin_vertex>
       {vec3 wP=(modelMatrix*vec4(transformed,1.)).xyz,Vw=cameraPosition-wP,Nw=cross(aT,vec3(0.,1.,0.));
