@@ -293,7 +293,8 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rh(i)
        vec3 c;
        if(k<1.5){ /* asfalt, kantstein, stiplet midtstripe på hovedveier */
          c=vec3(.042,.043,.047)*mix(1.,.9+.2*g1,nf)*(.92+.16*g2);
-         if(k<.5)c=mix(c,vec3(.42,.4,.33),step(ax,.07)*step(.55,fract(u/6.))*ln);}
+         if(w>5.4){c=mix(c,vec3(.5,.38,.08),step(ax,.06)*step(.6,fract(u/12.))*ln); /* gul midtlinje */
+           c=mix(c,vec3(.45,.45,.43),step(abs(ax-(w*.5-.3)),.05)*step(.5,fract(u/3.))*ln);}} /* hvit stiplet kantlinje */
        else if(k<2.5){ /* heller 60x40 cm */
          vec2 q=vec2(u/.6,x/.4);vec2 f=abs(fract(q)-.5);float gap=step(.46,max(f.x,f.y));
          c=vec3(.15,.145,.14)*mix(1.,(.85+.3*rh(floor(q)))*(1.-.4*gap),nf);}
@@ -736,13 +737,28 @@ const roofs=new T.Mesh(roofG,new T.MeshLambertMaterial({vertexColors:true}));sce
     scene.add(m);});
 }
 
+/* ---------- gangfeltskilt (516): blått kvadrat, hvit trekant, sort fotgjenger, på begge sider av veien ---------- */
+if((D.crossings||[]).length){const cv=document.createElement('canvas');cv.width=cv.height=128;const x=cv.getContext('2d');
+  x.fillStyle='#fff';x.fillRect(0,0,128,128);x.fillStyle='#1e5bc6';x.fillRect(5,5,118,118);
+  x.fillStyle='#fff';x.beginPath();x.moveTo(64,14);x.lineTo(116,108);x.lineTo(12,108);x.closePath();x.fill();
+  x.fillStyle='#111';x.beginPath();x.arc(66,44,7,0,TAU);x.fill();x.lineWidth=7;x.lineCap='round';x.strokeStyle='#111';
+  x.beginPath();x.moveTo(64,54);x.lineTo(60,76);x.lineTo(48,98);x.moveTo(60,76);x.lineTo(72,98);x.moveTo(63,58);x.lineTo(50,70);x.moveTo(64,58);x.lineTo(78,68);x.stroke();
+  x.fillStyle='#111';for(let i=0;i<4;i++)x.fillRect(30+i*18,100,10,5);
+  const tx=new T.CanvasTexture(cv),cr=D.crossings,N=cr.length*2;
+  const sg=new T.InstancedMesh(new T.PlaneGeometry(.62,.62),new T.MeshBasicMaterial({map:tx,side:T.DoubleSide,color:C(0x8c8c8c)}),N);
+  const po=new T.InstancedMesh(new T.CylinderGeometry(.035,.035,1,5,1,true).translate(0,.5,0),new T.MeshLambertMaterial({color:C(0x8a8f94)}),N);
+  const o=new T.Object3D();let i=0;
+  cr.forEach(([cx,cz,cy,a,w])=>{const dx=Math.cos(a),dz=Math.sin(a);[-1,1].forEach(sd=>{const px=cx-dz*sd*(w/2+1.1),pz=cz+dx*sd*(w/2+1.1),g=ground(px,pz);
+    o.position.set(px,g,pz);o.rotation.set(0,Math.atan2(dx,dz),0);o.scale.set(1,2.55,1);o.updateMatrix();po.setMatrixAt(i,o.matrix);
+    o.position.y=g+2.25;o.scale.set(1,1,1);o.updateMatrix();sg.setMatrixAt(i,o.matrix);i++;});});
+  scene.add(sg,po);}
 /* ---------- gatelys: glød i lyktene og lyse flekker på bakken (én Points-sky + én mesh) ---------- */
 {
-  const n=D.lamps.length,p=new Float32Array(n*3);
+  const n=D.lamps.length,p=new Float32Array(n*3),LED=D.name==='hellen',lc=LED?'235,242,255':'255,214,150',pc=LED?'215,228,255':'255,200,130';
   const lampY=l=>(l[4]===0?ground(l[0]-Math.cos(l[3])*1.3,l[1]-Math.sin(l[3])*1.3):ground(l[0],l[1]))+(l[2]||5.2);
   D.lamps.forEach((l,i)=>{p[i*3]=l[0];p[i*3+1]=lampY(l)-(l[4]===0?.12:0);p[i*3+2]=l[1];});
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));
-  const m=new T.ShaderMaterial({uniforms:{uTex:{value:glowTex('255,214,150')},uPx:pxScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+  const m=new T.ShaderMaterial({uniforms:{uTex:{value:glowTex(lc)},uPx:pxScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     vertexShader:'uniform float uPx;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(.4*uPx/-mv.z,1.5,40.);gl_Position=projectionMatrix*mv;}',
     fragmentShader:'uniform sampler2D uTex;void main(){vec4 t=texture2D(uTex,gl_PointCoord);gl_FragColor=vec4(t.rgb*t.a*1.3,1.);}'});
   const pts=new T.Points(g,m);pts.frustumCulled=false;scene.add(pts);
@@ -751,7 +767,14 @@ const roofs=new T.Mesh(roofG,new T.MeshLambertMaterial({vertexColors:true}));sce
     for(let b=0;b<M;b++)for(let a=0;a<M;a++){const u=a/(M-1),v=b/(M-1),x=l[0]+(u*2-1)*s,z=l[1]+(v*2-1)*s,g=ground(x,z),w=g>.2;q.push(x,(w?g:ground(l[0],l[1]))+.22,z);uv.push(u,v);vc.push(w,w,w);}
     for(let b=0;b<M-1;b++)for(let a=0;a<M-1;a++){const k=o+b*M+a;ix.push(k,k+M,k+1,k+1,k+M,k+M+1);}});
   const pg=new T.BufferGeometry();pg.setAttribute('position',new T.Float32BufferAttribute(q,3));pg.setAttribute('uv',new T.Float32BufferAttribute(uv,2));pg.setAttribute('color',new T.Float32BufferAttribute(vc,3));pg.setIndex(ix);
-  const pm=new T.MeshBasicMaterial({map:glowTex('255,200,130'),vertexColors:true,transparent:true,opacity:.3,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2});
+  /* lysflekk med våt glans: små glimt som skifter når du beveger deg (bergensk regnvær), bare nær */
+  const pm=new T.ShaderMaterial({uniforms:{map:{value:glowTex(pc)},uO:{value:LED?.36:.3}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2,
+    vertexShader:'attribute vec3 color;varying vec2 vUv;varying vec3 vC,vW;void main(){vUv=uv;vC=color;vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
+    fragmentShader:`uniform sampler2D map;uniform float uO;varying vec2 vUv;varying vec3 vC,vW;
+      float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+      void main(){vec4 t=texture2D(map,vUv);vec3 v=normalize(cameraPosition-vW);float L=length(cameraPosition-vW);
+        vec2 q=floor(vW.xz*45.);float gl=step(.982,h(q+floor(v.xz*9.)))*(1.-smoothstep(4.,13.,L));
+        gl_FragColor=vec4(vC*t.rgb*t.a*(uO+gl*1.2),1.);}`});
   scene.add(new T.Mesh(pg,pm));
   /* lyktestolper (NVDB og OSM): stolpe med arm mot veien og lyshode; parklykter uten arm; lys i vaier/på vegg har ingen stolpe */
   const PL=D.lamps.filter(l=>l.length>=5&&l[4]!==1);
