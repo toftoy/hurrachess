@@ -80,7 +80,7 @@ button.on,button:active{background:rgba(110,231,255,.28);border-color:var(--acc)
   <h1>🌌 Nordlysekko</h1>
   <p>En dal i Nord-Norge som svarer på stemmen din. Bruk øretelefoner og la mikrofonen være på.</p>
   <ul>
-    <li>🎵 Nynn dypt: moset og trærne vokser rundt deg.</li>
+    <li>🎵 Nynn dypt: lystrær og små sopp vokser rundt deg.</li>
     <li>🎶 Syng lyst: nordlyset danser og skifter farge.</li>
     <li>👏 Klapp: ekkoet ruller over dalen. Revene skvetter.</li>
     <li>🤫 Vær stille: revene kommer nærmere.</li>
@@ -485,12 +485,14 @@ function buildAR(){
   plane.position.set(0,0,-D);plane.renderOrder=-100;plane.frustumCulled=false;plane.visible=false;
   vid.addEventListener('loadedmetadata',()=>{if(vid.videoWidth&&vid.videoHeight)plane.scale.x=(vid.videoWidth/vid.videoHeight)/1.78;});
   let stream=null;
+  let camGen=0;
   function startCam(){
+    const gen=++camGen;
     if(stream||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){if(!navigator.mediaDevices)say('Kamera er ikke tilgjengelig her.',7000);return;}
-    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false}).then(st=>{stream=st;vid.srcObject=st;const pr=vid.play();if(pr&&pr.catch)pr.catch(()=>{});plane.visible=true;say('Kamera på. Se på stjernene for å samle dem.',7000);})
+    navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false}).then(st=>{if(gen!==camGen||AU.away){st.getTracks().forEach(t=>t.stop());return;}stream=st;vid.srcObject=st;const pr=vid.play();if(pr&&pr.catch)pr.catch(()=>{});plane.visible=true;say('Kamera på. Se på stjernene for å samle dem.',7000);})
     .catch(()=>say('Fikk ikke tilgang til kamera. Tillat kamera for siden i Safari.',9000));
   }
-  function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}plane.visible=false;}
+  function stopCam(){camGen++;if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}plane.visible=false;}
   const rc=1.3;
   const portal=new T.Group();portal.position.set(0,1.2,-7);scene.add(portal);
   [[2.6,.07,0xff6bd6],[2.1,.05,0x6be8ff],[1.6,.04,0xffe06b]].forEach(([r,tk,c],i)=>{const m=new T.Mesh(new T.TorusGeometry(r,tk,10,64),new T.MeshBasicMaterial({color:C(c),toneMapped:false,fog:false}));m.userData.sp=(i+1)*.4*(i%2?-1:1);portal.add(m);});
@@ -521,7 +523,7 @@ function buildAR(){
 
 /* ================= renderer, hode og kameraer ================= */
 const canvas=$('c'),renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
-const DPR=Math.min(window.devicePixelRatio||1,2),QP=new URLSearchParams(location.search);let PR=QP.has('pr')?+QP.get('pr'):DPR;
+const DPR=Math.min(window.devicePixelRatio||1,2),QP=new URLSearchParams(location.search);let PR=QP.has('pr')?Math.min(Math.max(+QP.get('pr')||1,.5),3):DPR; /* klemt: 0, NaN og 8 knakk appen */
 renderer.setPixelRatio(PR);renderer.outputEncoding=T.sRGBEncoding;
 renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFShadowMap;renderer.shadowMap.autoUpdate=false;
 const FOV=80,SEP=.064;
@@ -630,8 +632,8 @@ const worlds=[
   {name:'Rommet',icon:'🪐',build:()=>buildRommet(X)},
   {name:'Havdypet',icon:'🐋',build:()=>buildHavdypet(X)},
   {name:'Fantasibanen',icon:'🎢',build:()=>buildFantasi(X)},
-  {name:'Bryggen',icon:'⛵',build:()=>buildByen(X,'bryggen')},
-  {name:'Hellen',icon:'🏫',build:()=>buildByen(X,'hellen')},
+  {name:'Bryggen',icon:'⛵',pre:()=>cityPre('bryggen'),build:()=>buildByen(X,'bryggen')},
+  {name:'Hellen',icon:'🏫',pre:()=>cityPre('hellen'),build:()=>buildByen(X,'hellen')},
   {name:'Virkelighet+',icon:'👁️',build:buildAR}
 ];
 let cur=-1,busy=false,brakeF=1,lookHold=0,slowF=1;
@@ -640,15 +642,17 @@ function hud(){
   if(!W)return;$('score').textContent='⭐ '+W.got+'/'+W.total;
   btnNext.set((W.got>=W.total?'🏆 ':'⭐ '+W.got+'/'+W.total+' · ')+'Neste: '+worlds[(cur+1)%worlds.length].name);
 }
+function ensure(i){ /* bygg før den gamle verdenen rives, så en feil lar oss bli der vi er */
+  const d=worlds[i];if(d.inst)return;
+  const w=d.build();w.got=0;w.total=w.disc?w.disc.length:w.orbs.length;w.found=w.found||new Set();w.orbObjs=w.orbs.map(p=>{const o=makeOrb(p);w.scene.add(o);return o;});w.collected=new Set();d.inst=w;
+}
 function enter(i){
+  ensure(i);
   if(W&&W.rigObjects)W.rigObjects.forEach(o=>rig.remove(o));
   if(W&&W.headObjects)W.headObjects.forEach(o=>head.remove(o));
   if(W&&W.onLeave)W.onLeave();
   toastLeft=0;toastS.material.opacity=0;$('status').textContent=''; /* ikke ta med meldinger fra forrige verden */
   cur=i;const d=worlds[i];
-  if(!d.inst){
-    const w=d.build();w.got=0;w.total=w.disc?w.disc.length:w.orbs.length;w.found=w.found||new Set();w.orbObjs=w.orbs.map(p=>{const o=makeOrb(p);w.scene.add(o);return o;});w.collected=new Set();d.inst=w;
-  }
   W=d.inst;W.scene.add(rig);rig.position.set(...W.start);rig.rotation.set(0,0,0);
   if(W.rigObjects)W.rigObjects.forEach(o=>rig.add(o));
   if(W.headObjects)W.headObjects.forEach(o=>head.add(o));
@@ -659,9 +663,15 @@ function enter(i){
   $('wname').textContent=d.icon+' '+d.name;chips.forEach((c,k)=>c.classList.toggle('on',k===i));
   btnNext.dwell=0;btnNext.cool=1.5;btnGo.dwell=0;btnGo.cool=1;setGoLabels();hud();auEnter();
 }
+let wantW=-1;window.__cityTxt={};
+function cityPre(n){if(window.__cityTxt[n])return Promise.resolve();return fetch('assets/city/'+n+'.json').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text();}).then(t=>{window.__cityTxt[n]=t;});}
 function go(i){
-  if(busy||i===cur)return;busy=true;$('fade').style.opacity=1;sfxWhoosh();
-  setTimeout(()=>{enter(i);$('fade').style.opacity=0;busy=false;},380);
+  if(i===cur)return;if(busy){wantW=i;return;} /* husk siste valg i stedet for å glemme klikket */
+  busy=true;$('fade').style.opacity=1;sfxWhoosh();
+  const d=worlds[i],fail=e=>{console.error(e);d.inst=null;say('Kunne ikke laste '+d.name+'. Sjekk nettet og prøv igjen.',5000);toast('Kunne ikke laste '+d.name);},
+    done=()=>{$('fade').style.opacity=0;busy=false;if(wantW>=0){const k=wantW;wantW=-1;go(k);}};
+  const pre=(!d.inst&&d.pre)?d.pre():null;if(pre)say('Laster '+d.name+' …',20000);
+  Promise.all([pre,new Promise(r=>setTimeout(r,380))]).then(()=>{try{enter(i);if(pre)say('',1);}catch(e){fail(e);}done();},e=>{fail(e);done();});
 }
 function collect(i){
   const o=W.orbObjs[i];W.collected.add(i);W.scene.remove(o);W.got++;
@@ -794,7 +804,7 @@ $('bHide').addEventListener('click',()=>{const on=!document.body.classList.conta
 $('bSnd').addEventListener('click',()=>{auInit();AU.on=!AU.on;if(AU.master)AU.master.gain.value=AU.on?.9:0;$('bSnd').textContent=AU.on?'🔊 Lyd':'🔇 Lyd';});
 $('kRange').addEventListener('input',e=>{const m=+e.target.value;postMat.uniforms.k.value.set(.15*m,.10*m);});
 // iOS viser ett tillatelsesvindu om gangen: spør om bevegelse først, deretter mikrofon
-function startApp(withVR){auInit();const sens=enableSensors();$('intro').style.display='none';if(withVR)setVR(true);Promise.resolve(sens).catch(()=>{}).then(()=>{if(W&&W.onStart)W.onStart();});}
+function startApp(withVR){auInit();const sens=enableSensors();$('intro').style.display='none';if(withVR)setVR(true);Promise.race([Promise.resolve(sens),new Promise(r=>setTimeout(r,8000))]).catch(()=>{}).then( /* henger bevegelsestillatelsen, spør vi om mikrofon likevel */()=>{if(W&&W.onStart)W.onStart();});}
 /* håndstyring (beta): pek = gå, flat hånd = stopp, klyp = velg */
 function pinchSelect(){const b=[btnNext,btnGo].find(b=>b.g.visible&&b.dwell>.05&&b.cool<=0);if(b){b.dwell=0;b.cool=1.4;b.fire();}else if(W&&W.onTap)W.onTap();}
 const hands=window.Hands?Hands.make(g=>{
@@ -833,16 +843,16 @@ function adapt(raw){
   if(ftAvg>1/52&&PR>1&&!capped){probe={ft:ftAvg,pr:PR};PR=Math.max(1,PR-.25);resize();goodT=0;}
   else if(ftAvg<1/58.5){capped=0;goodT+=2;if(goodT>=8&&PR<DPR){PR=Math.min(DPR,PR+.25);resize();goodT=0;}}else goodT=0;
 }
-let fpsN=0,fpsT=0;
+let fpsN=0,fpsT=0,introF=0;
 function frame(now){
   const raw=(now-last)/1000;last=now;
   fpsN++;if(now-fpsT>1000){const el=$('perf');if(el)el.textContent=Math.round(fpsN*1000/(now-fpsT))+' fps'+(capped?' (tak '+capped+'? strømsparing)':'')+' · PR '+PR.toFixed(2)+' · '+renderer.info.render.triangles+' △'+(AU.ctx?' · lyd '+AU.ctx.state+' '+(AU.ctx.sampleRate/1000)+'k':' · lyd av')+(AU.micLevel>=0?' · mic '+(AU.micLevel*100).toFixed(1)+'%':(AU.micErr?' · mic av: '+AU.micErr:''));fpsN=0;fpsT=now;}
-  if(!paused){adapt(raw);renderer.info.autoReset=false;renderer.info.reset();tick(Math.min(.05,raw));}
+  const menuOn=$('intro').style.display!=='none';if(menuOn)introF++;
+  if(!paused&&!(menuOn&&introF>3)){adapt(raw); /* bak den ugjennomsiktige startmenyen: tegn bare de første bildene (shaderkompilering), så pause */renderer.info.autoReset=false;renderer.info.reset();tick(Math.min(.05,raw));}
   requestAnimationFrame(frame);
 }
 function tick(dt){
   const now=performance.now();tt+=dt;
-  if(!(gyroActive&&gyroSeen)&&now-lastTouch>5000)yaw+=.05*dt;
   applyLook();
   W.update(tt,dt);move(dt);
   rig.updateMatrixWorld(true);W.scene.updateMatrixWorld(true);
@@ -872,7 +882,7 @@ window.__vr={AU,hands,go,enter,worlds,setVR,frame,rig,head,collect,toast,discove
   pause:v=>{paused=v;},step:(n=1,dt=1/30)=>{for(let i=0;i<n;i++)tick(dt);},
   sim:(sec,dt=1/30)=>{for(let t=0;t<sec;t+=dt){tt+=dt;W.update(tt,dt);move(dt);rig.updateMatrixWorld(true);}},
   walk:v=>{walkMode=v;},getPR:()=>PR,setYaw:v=>{yaw=v;},setPitch:v=>{pitch=v;},getW:()=>W,toggleWalk,startApp,quiet:()=>{lastTouch=performance.now()+1e9;}};
-resize();enter(0);
+resize();for(let k=0;k<worlds.length;k++){try{enter(k);break;}catch(e){console.error(e);worlds[k].inst=null;}}
 requestAnimationFrame(frame);
 })();
 </script>

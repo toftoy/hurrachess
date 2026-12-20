@@ -514,7 +514,7 @@ for(let i=0;i<SNN;i++){snP[i*3]=rnd(-22,22);snP[i*3+1]=rnd(0,18);snP[i*3+2]=rnd(
 snG.setAttribute('position',new T.BufferAttribute(snP,3));
 const snow=new T.Points(snG,new T.PointsMaterial({map:glowTex('255,255,255'),size:.11,transparent:true,opacity:.75,depthWrite:false}));snow.frustumCulled=false;scene.add(snow);
 /* korn på grafikkortet (korn.js): erstatter snøfallet over når telefonen kan rendre til flyttall. ?korn=0 slår av */
-const korn=/[?&]korn=0/.test(location.search)?null:window.makeKorn&&makeKorn(X,{ground,center:V3(0,H(0,6),6),size:+(location.search.match(/korn=(\d+)/)||[0,256])[1]});
+const korn=/[?&]korn=0/.test(location.search)?null:window.makeKorn&&makeKorn(X,{ground,center:V3(0,H(0,6),6),size:[64,128,256].find(n=>n>=+(location.search.match(/korn=(\d+)/)||[0,256])[1])||256});
 if(korn){scene.add(korn.points);snow.visible=false;}
 const mistTex=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const x=c.getContext('2d');
   for(let i=0;i<26;i++){const px=rr(30,98),py=rr(30,98),r=rr(14,34),g=x.createRadialGradient(px,py,0,px,py,r);g.addColorStop(0,'rgba(255,255,255,.22)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,128,128);}
@@ -678,8 +678,9 @@ function startMic(){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){X.say('Ingen mikrofon her. Trykk på skjermen for å klappe.',8000);return;}
   // iOS: play-and-record holder lyden i gang mens mikrofonen er på, og ignorerer stillemodus-bryteren
   try{if(navigator.audioSession)navigator.audioSession.type='play-and-record';}catch(e){}
-  micAsk=true;
+  micAsk=true;const gen=++micGen;
   navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}}).then(st=>{
+    if(gen!==micGen||AU.away){st.getTracks().forEach(t=>t.stop());return;} /* svaret kom etter at vi forlot verdenen: slå av med en gang */
     micAsk=false;const c=AU.ctx;
     const src=c.createMediaStreamSource(st),an=c.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=0;src.connect(an);
     // Safari prosesserer bare noder som henger på destination: koble til via stum gain
@@ -688,9 +689,10 @@ function startMic(){
     mic={st,an,z,src,buf:new Float32Array(2048),zeroT:0,warned:false};ear=Ear.make(c.sampleRate);
     if(c.state!=='running')c.resume().catch(()=>{});
     X.say('Mikrofonen er på. Dalen lytter.',6000);
-  }).catch(e=>{micAsk=false;AU.micErr=(e&&e.name)||'feil';X.toast('🎤 Fikk ikke mikrofonen. Trykk på skjermen for å prøve igjen.',5);X.say('Fikk ikke mikrofon ('+(e&&e.name||'feil')+'). Sjekk Innstillinger › Safari › Mikrofon. Trykk på skjermen for å klappe.',10000);});
+  }).catch(e=>{if(gen!==micGen)return;micAsk=false;AU.micErr=(e&&e.name)||'feil';const nm=(e&&e.name)||'feil',no=nm==='NotFoundError';micTried=/NotAllowed|NotFound|Security/.test(nm);X.toast(no?'🎤 Fant ingen mikrofon. Trykk på skjermen for å klappe.':'🎤 Fikk ikke mikrofonen. Trykk på skjermen for å klappe.',5);X.say(no?'Fant ingen mikrofon. Trykk på skjermen for å klappe.':'Fikk ikke mikrofon ('+nm+'). Sjekk Innstillinger › Safari › Mikrofon og last siden på nytt. Trykk på skjermen for å klappe.',10000);});
 }
-function stopMic(){if(mic){mic.st.getTracks().forEach(t=>t.stop());try{mic.src.disconnect();mic.z.disconnect();}catch(e){}mic=null;ear=null;}AU.micLevel=-1;}
+let micGen=0,micTried=false;
+function stopMic(){micGen++;micAsk=false;if(mic){mic.st.getTracks().forEach(t=>t.stop());try{mic.src.disconnect();mic.z.disconnect();}catch(e){}mic=null;ear=null;}AU.micLevel=-1;}
 
 /* ---------- tilstand ---------- */
 const aur={e:.32,hue:0,wave:0,cor:0,surge:-1,surgeA:0};
@@ -1002,12 +1004,12 @@ function handleEvents(evs,t){
   });
 }
 
-const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser, syng lyst mot nordlyset, klapp for ekko, vær stille for revene. 8 ting å oppdage. Se rett ned for å stoppe.',start:[0,ground(0,6)+1.7,6],orbs:[],disc:DISC,post:{bloom:1},shadows:true,
+const w={scene,audio:'nordlys',audioLayer:layer,help:'Nynn dypt så dalen vokser, syng lyst mot nordlyset, klapp (eller trykk på skjermen) for ekko, vær stille for revene. 16 ting å oppdage. Se rett ned for å stoppe.',start:[0,ground(0,6)+1.7,6],orbs:[],disc:DISC,post:{bloom:1},shadows:true,
   move:{speed:2.1,flight:false,ground:(x,z)=>ground(x,z)+1.7,limit:125,circles,rooms:[cab.room]},
   onEnter(){startMic();nextHint=tNow+2.5;toast('Dalen sover. Stemmen din vekker den.',4.5);},
   onLeave(){stopMic();},
   onStart(){startMic();if(AU.ctx){auReady=true;}},
-  onTap(){if(!mic&&!micAsk&&!w.fake){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
+  onTap(){if(!mic&&!micAsk&&!w.fake&&!micTried){startMic();return;}fakeQ.push({type:'clap',strength:.6});},
   get ear(){return ear;},
   fake:null,
   debug:{SND,owl,korn,wolves,WOLF,sfx:{owl:()=>owlCall(),howl:()=>howl(CAB.x,CAB.z),ice:()=>{iceT=0;iceTick(0);},bark:()=>playS('foxbark',0,1.25,.3,0,1,.6)},fakeClick:()=>fakeQ.push({type:'click',strength:.9}),herd,get husky(){return husky;},holo,lightItems,lightNext,houses,foxes,gtrees,aur,H,ground,LAKE,CAB,pulse,plantTree,spawnMush,paintLife,lifeAt,lifeTex,lifeD,tMat,U,mush,mU,get S(){return S;}},

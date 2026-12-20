@@ -5,7 +5,9 @@
 (function(){
 const VER='1.4.0';
 const QP=new URLSearchParams(location.search);
-const BASE=QP.get('mp')||('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@'+VER);
+const MPQ=QP.get('mp'),LOCAL=/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+/* ?mp= bare lokalt eller som sti på samme nettsted, aldri fremmed kode */
+const BASE=(MPQ&&(LOCAL||(/^\/[^\/]/.test(MPQ)&&!/[:\\]/.test(MPQ))))?MPQ:('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@'+VER);
 const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 
 const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,(a.z-b.z)*.5);

@@ -8,9 +8,11 @@ window.buildByen=function(X,name){
 'use strict';
 const {T,C,TAU,clamp,glowTex,rig,head,AU,toast,discover,starField,pxScale,toneEnv,noiseTick}=X;
 const V3=(x=0,y=0,z=0)=>new T.Vector3(x,y,z);
-/* synkron lasting: verdenen må kjenne stjerner og startpunkt før enter() */
-const xhr=new XMLHttpRequest();xhr.open('GET','assets/city/'+name+'.json',false);xhr.send();
-const D=JSON.parse(xhr.responseText);
+/* teksten hentes asynkront av index.html (cityPre) mens skjermen er svart; synkron XHR bare som reserve */
+let txt=(window.__cityTxt||{})[name];
+if(!txt){const xhr=new XMLHttpRequest();xhr.open('GET','assets/city/'+name+'.json',false);xhr.send();if(xhr.status!==200&&xhr.status!==0)throw new Error('HTTP '+xhr.status);txt=xhr.responseText;}
+if(window.__cityTxt)delete window.__cityTxt[name];
+const D=JSON.parse(txt);txt=null;
 const half=D.half,G=D.G,step=D.step;
 const raw=atob(D.terr),hbuf=new Int16Array(raw.length/2);for(let i=0;i<hbuf.length;i++)hbuf[i]=(raw.charCodeAt(i*2)|(raw.charCodeAt(i*2+1)<<8))<<16>>16;
 const HG=new Float32Array(hbuf.length);for(let i=0;i<hbuf.length;i++)HG[i]=hbuf[i]/20;
@@ -326,7 +328,7 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rh(i)
 }
 
 /* biler og busser (trafikk.js); ?trafikk=0 slår av */
-if(window.makeTraffic&&D.roads&&QS.get('veier')!=='0'&&QS.get('trafikk')!=='0')traffic=makeTraffic(X,{scene,roads:D.roads,signals:D.signals,sigGroup,phase:sigPhase,stops:D.stops,glowTex,nCars:+(QS.get('biler')||36),nBus:5});
+if(window.makeTraffic&&D.roads&&QS.get('veier')!=='0'&&QS.get('trafikk')!=='0')traffic=makeTraffic(X,{scene,roads:D.roads,signals:D.signals,sigGroup,phase:sigPhase,stops:D.stops,glowTex,nCars:Math.min(Math.max(Math.round(+QS.get('biler')||36),0),120),nBus:5});
 /* ---------- bygninger ---------- */
 function clipHalf(poly,nx,nz,d){/* behold punkter der nx*u+nz*v+d >= 0 (Sutherland–Hodgman) */
   const out=[],n=poly.length;if(!n)return out;
@@ -365,6 +367,9 @@ function beamT(a,b,w,t,side,col){/* bjelke fra a til b, w bredde langs side, t t
   const c=V3().addVectors(a,b).multiplyScalar(.5),X=V3().subVectors(b,a).multiplyScalar(.5),S=side.clone().normalize().multiplyScalar(w/2),N=V3().crossVectors(X,S).normalize().multiplyScalar(t/2);
   boxT(c,X,S,N,col);}
 const WHITE=[.9,.88,.83];let schoolB=null;
+/* butikker (Overture places): bygget som inneholder punktet får butikkvinduer i første etasje (flagg 2) og skilt */
+const BIGSHOP=/REMA|KIWI|COOP|EXTRA|MENY|BUNNPRIS|JOKER|SPAR/i;
+const shopB=[];(D.shops||[]).slice().sort((a,b)=>BIGSHOP.test(b[2])-BIGSHOP.test(a[2])).forEach(([x,z,nm])=>{const B=D.b.find(B=>B.w>=2&&!(B.f&128)&&B.r.length&&inPoly(B.r[0],x,z));if(!B||B.shopN)return; /* ett skilt per bygg: kjedebutikken vinner */B.f|=2;B.shopN=nm;B.used=B.used||[];shopB.push({B,x,z,nm});});
 /* fotofasader (Bryggen-fronten): rektangel + trekant per gavl, uv inn i atlaset (6x2 celler, veggen t<.62, gavlen over) */
 const FP=[],FU=[],FN=[],FT=[],FS=[],TE=.62;
 const shade=(c,k)=>[c[0]/255*k,c[1]/255*k,c[2]/255*k];
@@ -640,6 +645,39 @@ if(schoolB){
     sign.position.copy(P(0,.08,g+3.75));sign.lookAt(P(0,5,g+3.75));scene.add(sign);
   }
 }
+/* butikkskilt (ett atlas, ett mesh) og opplyste dører på veggen nærmest butikkpunktet (Overture legger det ofte ved inngangen) */
+if(shopB.length){
+  const n=shopB.length,cv=document.createElement('canvas');cv.width=1024;cv.height=200*n;const x=cv.getContext('2d');
+  const SP=[],SU=[],DP=[],DC=[];
+  shopB.forEach(({B,x:px,z:pz,nm},k)=>{
+    const r=B.r[0],m=r.length/2;let best=null,bd=1e9,bi=-1;
+    for(let i=0;i<m;i++){const j=(i+1)%m,ax=r[i*2]/10,az=r[i*2+1]/10,bx=r[j*2]/10,bz=r[j*2+1]/10,len=Math.hypot(bx-ax,bz-az);if(len<6)continue;
+      if(B.used.includes(i))continue;
+      const t=clamp(((px-ax)*(bx-ax)+(pz-az)*(bz-az))/(len*len),0,1),qx=ax+(bx-ax)*t,qz=az+(bz-az)*t;let nx=(bz-az)/len,nz=-(bx-ax)/len;const mx=(ax+bx)/2,mz=(az+bz)/2;if(inPoly(r,mx+nx*.5,mz+nz*.5)){nx=-nx;nz=-nz;}
+      /* foretrekk vegger der første etasje står fritt (bakken utenfor ikke høyere enn foten) */
+      const dd=Math.hypot(px-qx,pz-qz)-Math.min(len,30)*.05+Math.max(0,H(mx+nx*3,mz+nz*3)-H(mx-nx*2,mz-nz*2))*4;
+      if(dd<bd){bd=dd;bi=i;
+        best={cx:mx,cz:mz,nx,nz,tx:(bx-ax)/len,tz:(bz-az)/len,len};}}
+    if(!best)return;B.used.push(bi);shopB[k].wall=best;
+    const {cx,cz,nx,nz,tx,tz,len}=best,g=Math.min(H(cx+nx*1.5,cz+nz*1.5),H(cx,cz))+.05;
+    const big=BIGSHOP.test(nm),txt=nm.length>22?nm.slice(0,21)+'…':nm;
+    /* skiltet: farget plate med hvit tekst */
+    const y0=200*k;x.fillStyle=big?'#1f3f8f':'#2b2f38';x.fillRect(0,y0,1024,200);x.fillStyle=big?'#e8343a':'#8a7a5a';x.fillRect(0,y0+176,1024,24);
+    x.fillStyle='#ffffff';x.textAlign='center';x.textBaseline='middle';let fs=120;x.font='bold '+fs+'px Helvetica, Arial, sans-serif';while(x.measureText(txt).width>960&&fs>30){fs-=4;x.font='bold '+fs+'px Helvetica, Arial, sans-serif';}x.fillText(txt,512,y0+90);
+    const W=Math.min(len*.78,big?7:4.5),Hs=W/5.12,o=.12,y=g+3.25,P=(t,yy)=>[cx+tx*t+nx*o,yy,cz+tz*t+nz*o];
+    const a1=P(-W/2,y-Hs/2),a2=P(W/2,y-Hs/2),a3=P(W/2,y+Hs/2),a4=P(-W/2,y+Hs/2),v0=1-(k+1)/n,v1=1-k/n;
+    SP.push(...a1,...a2,...a3,...a1,...a3,...a4);SU.push(0,v0,1,v0,1,v1,0,v0,1,v1,0,v1);
+    /* glassdør som lyser varmt innenfra, litt til siden for skiltets midte */
+    const dw=big?2.4:1.4,dh=2.3,dt=0,Q=(t,yy)=>[cx+tx*(dt+t)+nx*.06,yy,cz+tz*(dt+t)+nz*.06];
+    const d1=Q(-dw/2,g),d2=Q(dw/2,g),d3=Q(dw/2,g+dh),d4=Q(-dw/2,g+dh);DP.push(...d1,...d2,...d3,...d1,...d3,...d4);
+    for(let i=0;i<6;i++)DC.push(.62,.5,.34); /* under bloom-terskelen, ellers blir døra en hvit flekk */
+  });
+  const tx3=new T.CanvasTexture(cv);tx3.encoding=T.sRGBEncoding;tx3.anisotropy=4;
+  const sg=new T.BufferGeometry();sg.setAttribute('position',new T.Float32BufferAttribute(SP,3));sg.setAttribute('uv',new T.Float32BufferAttribute(SU,2));
+  scene.add(new T.Mesh(sg,new T.MeshBasicMaterial({map:tx3,side:T.DoubleSide,toneMapped:false})));
+  const dg=new T.BufferGeometry();dg.setAttribute('position',new T.Float32BufferAttribute(DP,3));dg.setAttribute('color',new T.Float32BufferAttribute(DC,3));
+  scene.add(new T.Mesh(dg,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));
+}
 const roofG=new T.BufferGeometry();roofG.setAttribute('position',new T.Float32BufferAttribute(RP,3));roofG.setAttribute('normal',new T.Float32BufferAttribute(RN,3));roofG.setAttribute('color',new T.Float32BufferAttribute(RC,3));
 const roofs=new T.Mesh(roofG,new T.MeshLambertMaterial({vertexColors:true}));scene.add(roofs);
 
@@ -715,7 +753,7 @@ const credit=D.credit,told=[];
 return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:{bloom:.75},
   move:{speed:3.4,flight:false,ground:(x,z)=>ground(x,z)+1.7,limit:half*1.5,collide:collideCity},
   help:(name==='bryggen'?'Bryggen i Bergen, bygd fra åpne kartdata. ':'Området rundt Hellen skole, bygd fra åpne kartdata. ')+'Gå med «Gå»-knappen eller ved å gå på stedet. Finn 8 stjerner ved kjente bygg. Kart: '+credit+(name==='bryggen'?' Fasadene på kairekka: «Bryggen panorama» av Petr Šmerkl (Wikimedia Commons, CC BY-SA 3.0), bearbeidet.':''),
-  debug:{D,H,walls,roofs,Q,get traffic(){return traffic;}},
+  debug:{D,H,walls,roofs,Q,shopB,get traffic(){return traffic;}},
   /* lyd: fjern bybrus, vind, båtplask nær sjøen og måker i ulike retninger */
   audioLayer(){
     const c=AU.ctx,out=c.createGain();out.gain.value=0;out.connect(AU.master);

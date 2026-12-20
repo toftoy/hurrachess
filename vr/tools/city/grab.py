@@ -1,4 +1,4 @@
-import sys;sys.path.insert(0,'/tmp/claude-0/s/349319354773/scratchpad/city')
+import os,sys;sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 from ov import get
 import pickle
 from pyproj import Transformer

@@ -1,7 +1,7 @@
 """Gjør Overture-data + Kartverket-DTM om til en kompakt by for VR.
 Utdata: vr/assets/city/<navn>.json (terreng, bygninger, trær, lykter) og <navn>_g.jpg (malt bakketekstur).
 Lokale koordinater: x = øst (m), z = sør (m), relativt til senter i EPSG:25833."""
-import sys, json, base64, math, pickle, hashlib
+import sys, os, json, base64, math, pickle, hashlib
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 import shapely.wkb as wkb
@@ -337,6 +337,10 @@ if len(sys.argv) > 5 and sys.argv[5] == 'look':
     cand = np.where((d > R * .75) & (d < R * 1.35))[0]
     i = cand[np.argmin(np.abs(d[cand] - R))]
     sx, sz = roadPts[i]
+    yaw = math.atan2(-(P0[0] - sx), -(P0[1] - sz))
+if len(sys.argv) > 6 and sys.argv[5] == 'at':
+    # stå på et bestemt punkt (f.eks. fortauet foran en butikk) og se mot målet
+    sx, sz = [float(v) for v in sys.argv[6].split(',')]
     yaw = math.atan2(-(P0[0] - sx), -(P0[1] - sz))
 start = [round(float(sx), 1), round(float(sz), 1), round(yaw, 3)]
 
@@ -705,8 +709,16 @@ for B in blds:
     if best is not None: B['gm'] = [round(float(best[1][0]), 2), round(float(best[1][1]), 2)]; ng += 1
 print('garasjeporter', ng)
 
+# butikker o.l. fra Overture places (places.py): butikkvinduer i første etasje og skilt
+shops = []
+SHOPCAT = {'food_and_beverage_store', 'pharmacy_and_drug_store', 'shopping', 'fashion_and_apparel_store', 'cafe', 'convenience_store', 'supermarket', 'grocery_store', 'bakery'}
+if os.path.exists(name + '_pl.json'):
+    for x, z, nm, cat in json.load(open(name + '_pl.json')):
+        if cat in SHOPCAT and abs(x) < half - 5 and abs(z) < half - 5: shops.append([x, z, nm])
+    print('butikker', len(shops))
+
 meta = {'name': name, 'half': half, 'G': G, 'step': step, 'terr': base64.b64encode(terr.tobytes()).decode(),
-        'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters, 'roads': roads, 'signals': signals, 'crossings': crossings, 'bays': bays, 'stops': stops, 'shelters': shelters, 'rails': rails,
+        'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters, 'roads': roads, 'signals': signals, 'crossings': crossings, 'bays': bays, 'stops': stops, 'shelters': shelters, 'rails': rails, 'shops': shops,
         'credit': 'Kartverket (høydedata DTM 1 m, CC BY 4.0) · Overture Maps Foundation / © OpenStreetMap-bidragsytere (ODbL)' + (' · Statens vegvesen NVDB (NLOD)' if nv else '')}
 json.dump(meta, open(OUT + name + '.json', 'w'), separators=(',', ':'))
 import os
