@@ -188,6 +188,14 @@ for b in allB:
             rcol = hexrgb(pick(['#a4492c', '#9a4630', '#b0563a', '#8e4430', '#a85a3c'], b['id'] + 'r'))  # tegltak (fotoet)
             if not rh or rh < W * .45: rh = min(W * .55, 7.5)  # bratte tak
             wall = max(2.2, h - rh); eave = base + wall
+        # uthus: garasjer og boder uten vinduer, lave; carport (outbuilding/roof) = tak på stolper
+        ob = 1 if cls in ('garage', 'garages', 'shed') and not bryg else 0
+        cport = 1 if (cls in ('carport',) or (b.get('subtype') == 'outbuilding' and cls == 'roof')) and not bryg else 0
+        if ob or cport:
+            rs = 'flat' if (cport or rs == 'flat' or P.area > 60) else rs
+            rh = 0 if rs == 'flat' else min(rh or .8, .9)
+            eave = max(base + (2.4 if cport else 2.75), top + (2.1 if cport else 2.3)); wall = eave - base
+            if cls == 'shed': wood = 1; fc = fc if b.get('facade_color') else hexrgb(pick(['#7a3a2a', '#8a7a62', '#5f5a52', '#9a4a32'], b['id']))
         if nm0 == 'Hellen skole':
             school = 1; fc = [226, 220, 200]; rs = 'flat'; rh = 0; wall = max(2.2, h); eave = base + wall
         shop = 1 if cls in ('retail', 'commercial') or (b.get('subtype') == 'commercial') else 0
@@ -198,8 +206,9 @@ for b in allB:
         blds.append({
             'r': [enc(r) for r in rings], 'b': round(base, 2), 'w': round(wall, 2), 'e': round(eave, 2), 'h': round(rh, 2),
             't': rs[0], 'a': [round(float(ax[0]), 4), round(float(ax[1]), 4)], 'c': [round(float(ctr[0]), 2), round(float(ctr[1]), 2)],
-            'W': round(W, 2), 'L': round(Lg, 2), 'fc': fc, 'rc': rcol, 'fl': int(fl), 'f': wood + 2 * shop + 4 * bryg + 16 * school,
+            'W': round(W, 2), 'L': round(Lg, 2), 'fc': fc, 'rc': rcol, 'fl': int(fl), 'f': wood + 2 * shop + 4 * bryg + 16 * school + 32 * ob + 128 * cport,
             'top': round(top - base, 2)})
+        if ob and cls != 'shed': blds[-1]['gar'] = 1
 print('bygninger', len(blds), 'hoppet over', skipped)
 
 # ---------- Bryggen-fasader fra foto: frontrekka (ingen bygning mellom gavlen og kaia), nord til sør ----------
@@ -420,8 +429,60 @@ for p in ov['water']:
         ex = np.array(q.exterior.coords)[:-1]
         waters.append({'r': [int(round(v * 10)) for xy in ex for v in xy], 'y': round(float(np.median(hAt(ex[:, 0], ex[:, 1]))) + .1, 2)})
 
+# ---------- veier som geometri i byen.js: [type, bredde, [x*10,z*10,...], (y*100 per punkt på broer)] ----------
+# type: 0 hovedvei (midtstripe), 1 bilvei, 2 gangvei/fortau/trapp (heller), 3 sti/grus, 4 trebrygge (smugene på Bryggen)
+from shapely.ops import substring
+KIND = {'motorway': 0, 'trunk': 0, 'primary': 0, 'secondary': 0, 'tertiary': 0, 'residential': 1, 'unclassified': 1, 'living_street': 1,
+        'service': 1, 'unknown': 1, 'pedestrian': 2, 'footway': 2, 'steps': 2, 'cycleway': 2, 'path': 3, 'track': 3, 'bridleway': 3}
+roads = []
+for sg in ov['segment']:
+    if sg.get('subtype') != 'road': continue
+    cl = sg.get('class') or 'unknown'
+    if cl not in KIND: continue
+    nm = ((sg.get('names') or {}).get('primary') or '')
+    kind = 4 if (name == 'bryggen' and nm.endswith('gården')) else KIND[cl]
+    full = loc(sg['geometry'])
+    if full.geom_type != 'LineString' or full.length < 1: continue
+    cuts = []  # (fra, til, merke) i andeler
+    for fl in sg.get('road_flags') or []:
+        v = fl.get('values') or []; bt = fl.get('between') or [0, 1]
+        if 'is_tunnel' in v or 'is_indoor' in v: cuts.append((bt[0], bt[1], 't'))
+        elif 'is_bridge' in v: cuts.append((bt[0], bt[1], 'b'))
+    marks = sorted(set([0., 1.] + [c[0] for c in cuts] + [c[1] for c in cuts]))
+    for a0, a1 in zip(marks[:-1], marks[1:]):
+        if a1 - a0 < 1e-4: continue
+        m = (a0 + a1) / 2; tag = next((c[2] for c in cuts if c[0] <= m <= c[1]), '')
+        if tag == 't': continue
+        piece = substring(full, a0, a1, normalized=True).intersection(AREA.buffer(5))
+        for ln in (piece.geoms if hasattr(piece, 'geoms') else [piece]):
+            if ln.geom_type != 'LineString' or ln.length < .8: continue
+            ln = ln.simplify(.25)
+            xy = np.array(ln.coords)
+            e = [kind, roadW.get(cl, 4), [int(round(v * 10)) for q in xy for v in q]]
+            if tag == 'b':  # bro: rett linje mellom brohodene (DTM har ikke broa)
+                y0, y1 = float(hAt(xy[0, 0], xy[0, 1])), float(hAt(xy[-1, 0], xy[-1, 1]))
+                d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))]); d /= d[-1] or 1
+                e.append([int(round((y0 + (y1 - y0) * t) * 100)) for t in d])
+            roads.append(e)
+print('veier', len(roads), 'km', round(sum(LineString(np.array(r[2]).reshape(-1, 2) / 10).length for r in roads) / 1000, 1))
+
+from shapely.ops import unary_union
+carNet = unary_union([ln for sub, cl, ln in segs if sub == 'road' and cl not in ('footway', 'path', 'steps', 'cycleway', 'track', 'bridleway', 'pedestrian')])
+ng = 0
+for B in blds:
+    if not B.pop('gar', 0): continue
+    r = np.array(B['r'][0]).reshape(-1, 2) / 10
+    best = None
+    for i in range(len(r)):
+        a, c = r[i], r[(i + 1) % len(r)]
+        if np.hypot(*(c - a)) < 2.4: continue
+        m = (a + c) / 2; d = carNet.distance(Point(*m))
+        if best is None or d < best[0]: best = (d, m)
+    if best is not None: B['gm'] = [round(float(best[1][0]), 2), round(float(best[1][1]), 2)]; ng += 1
+print('garasjeporter', ng)
+
 meta = {'name': name, 'half': half, 'G': G, 'step': step, 'terr': base64.b64encode(terr.tobytes()).decode(),
-        'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters,
+        'b': blds, 'orbs': orbs, 'start': start, 'trees': trees, 'lamps': lamps, 'water': waters, 'roads': roads,
         'credit': 'Kartverket (høydedata DTM 1 m, CC BY 4.0) · Overture Maps Foundation / © OpenStreetMap-bidragsytere (ODbL)'}
 json.dump(meta, open(OUT + name + '.json', 'w'), separators=(',', ':'))
 import os

@@ -49,13 +49,18 @@ const moon=new T.DirectionalLight(C(0xb8c8ec),.42);moon.position.set(-300,420,-2
 scene.add(new T.AmbientLight(C(0x404860),.25));
 
 let terrM;
+/* høyden i terrengets hjørnepunkter (sjø senket, bakken under kaidekket senket), og eksakt høyde på trekantene (samme diagonal som meshet) */
+function vtxH(x,z){let y=H(x,z);if(y<.12)y=-.8;if(Q&&y>-.5){const dk=Q.deck(x,z);if(dk>-90)y=Math.min(y,dk-.3);}return y;}
+function Ht(x,z){const fx=clamp((x+half)/step,0,G-1.001),fz=clamp((z+half)/step,0,G-1.001),ix=Math.floor(fx),iz=Math.floor(fz),ax=fx-ix,az=fz-iz;
+  const X=-half+ix*step,Z=-half+iz*step,ha=vtxH(X,Z),hb=vtxH(X+step,Z),hc=vtxH(X,Z+step),hd=vtxH(X+step,Z+step);
+  return ax+az<=1?ha+(hb-ha)*ax+(hc-ha)*az:hd+(hc-hd)*(1-ax)+(hb-hd)*(1-az);}
 /* ---------- terreng med malt bakketekstur, og en kant som går ut i tåka ---------- */
 {
   const gT=new T.TextureLoader().load('assets/city/'+name+'_g.jpg');gT.encoding=T.sRGBEncoding;gT.anisotropy=8;
   const EXT=1600,N=G+2,pos=new Float32Array(N*N*3),uv=new Float32Array(N*N*2);
   const cx=i=>i===0?-half-EXT:i===N-1?half+EXT:-half+(i-1)*step;
   for(let j=0;j<N;j++)for(let i=0;i<N;i++){const x=cx(i),z=cx(j),k=j*N+i;
-    let y=H(x,z);if(y<.12)y=-.8;if(Q&&y>-.5){const dk=Q.deck(x,z);if(dk>-90)y=Math.min(y,dk-.3);}if(i===0||j===0||i===N-1||j===N-1)y=y>1?y*.9+6:-.5;
+    let y=vtxH(x,z);if(i===0||j===0||i===N-1||j===N-1)y=y>1?y*.9+6:-.5;
     pos[k*3]=x;pos[k*3+1]=y;pos[k*3+2]=z;uv[k*2]=clamp((x+half)/(2*half),0,1);uv[k*2+1]=1-clamp((z+half)/(2*half),0,1);}
   const idx=[];for(let j=0;j<N-1;j++)for(let i=0;i<N-1;i++){const a=j*N+i,b=a+1,c=a+N,d=c+1;idx.push(a,c,b,b,c,d);}
   const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(pos,3));g.setAttribute('uv',new T.BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
@@ -114,6 +119,74 @@ const waterU=waterM.uniforms;
 const sea=new T.Mesh(new T.PlaneGeometry(9000,9000).rotateX(-Math.PI/2),waterM);sea.position.y=SEA;scene.add(sea);
 D.water.forEach(w=>{const pts=[];for(let i=0;i<w.r.length;i+=2)pts.push(new T.Vector2(w.r[i]/10,-w.r[i+1]/10));
   const g=new T.ShapeGeometry(new T.Shape(pts)).rotateX(-Math.PI/2);const m=new T.Mesh(g,waterM);m.position.y=w.y;scene.add(m);});
+
+/* ---------- veier som geometri: skarpe bånd over den malte bakken. Asfalt med kantstein og midtstripe, fortau langs bilveiene,
+   heller på gangveier, grus på stier, treplanker i smugene på Bryggen. Alt i ett mesh; mønstrene tegnes i shaderen ---------- */
+if(D.roads){
+  const RP=[],RA=[],RI=[],MAXL=step*.7;
+  /* lag: høyere tall vinner i kryss (bilvei over fortau) */
+  const LIFT=[.11,.1,.07,.05,.075,.065];
+  function ribbon(pts,ys,o0,o1,kind,w){
+    /* tett ut punktene så båndet følger terrengtrekantene */
+    const P=[],Y=[];for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.max(1,Math.ceil(l/MAXL));
+      for(let k=0;k<n;k++){const t=k/n;P.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);if(ys)Y.push(ys[i]+(ys[i+1]-ys[i])*t);}}
+    P.push(pts[pts.length-1]);if(ys)Y.push(ys[ys.length-1]);
+    const base=RP.length/3;let u=0;
+    for(let i=0;i<P.length;i++){const p=P[i],a=P[Math.max(0,i-1)],b=P[Math.min(P.length-1,i+1)];
+      let dx=b[0]-a[0],dz=b[1]-a[1];const l=Math.hypot(dx,dz)||1;dx/=l;dz/=l;
+      /* skjøt: snitt av naboretningene, forlenget med 1/cos (maks 2) */
+      let m=1;if(i>0&&i<P.length-1){const ex=p[0]-a[0],ez=p[1]-a[1],el=Math.hypot(ex,ez)||1;m=Math.min(2,1/Math.max(.5,(ex*dx+ez*dz)/el));}
+      if(i>0)u+=Math.hypot(p[0]-P[i-1][0],p[1]-P[i-1][1]);
+      [o0,o1].forEach((o,k)=>{const x=p[0]-dz*o*m,z=p[1]+dx*o*m;const y=(ys?Y[i]:Math.max(Ht(x,z),Q?Q.deck(x,z)-.03:-99,SEA+.1))+LIFT[kind];
+        RP.push(x,y,z);RA.push(u,k,w,kind);});
+      if(i<P.length-1){const q=base+i*2;RI.push(q,q+1,q+2,q+1,q+3,q+2);}}
+  }
+  function disc(c,y0,r,kind,w){const base=RP.length/3;const y=(y0!=null?y0:Math.max(Ht(c[0],c[1]),Q?Q.deck(c[0],c[1])-.03:-99,SEA+.1))+LIFT[kind]-.002;
+    RP.push(c[0],y,c[1]);RA.push(0,.5,w,kind);
+    for(let k=0;k<10;k++){const a=k/10*Math.PI*2;RP.push(c[0]+Math.cos(a)*r,y,c[1]+Math.sin(a)*r);RA.push(0,.5,w,kind);RI.push(base,base+1+k,base+1+(k+1)%10);}}
+  D.roads.forEach(([kind,w,f,yy])=>{
+    const pts=[];for(let i=0;i<f.length;i+=2)pts.push([f[i]/10,f[i+1]/10]);const ys=yy?yy.map(v=>v/100):null;
+    if(kind===4)w=Math.max(w,2.4);
+    ribbon(pts,ys,-w/2,w/2,kind,w);
+    const ends=[[pts[0],ys&&ys[0]],[pts[pts.length-1],ys&&ys[ys.length-1]]];
+    if(kind<2)ends.forEach(([c,y])=>disc(c,y,w/2,kind,w));
+    /* fortau langs bilveier som er brede nok (ikke på broer) */
+    if((kind===0||(kind===1&&w>=5))&&!ys){const sw=1.9;ribbon(pts,null,-w/2-sw,-w/2+.15,5,sw);ribbon(pts,null,w/2-.15,w/2+sw,5,sw);
+      ends.forEach(([c])=>disc(c,null,w/2+sw,5,sw));}
+  });
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(RP,3));g.setAttribute('aR',new T.Float32BufferAttribute(RA,4));
+  g.setAttribute('normal',new T.Float32BufferAttribute(new Float32Array(RP.length).map((v,i)=>i%3===1?1:0),3));g.setIndex(RI);
+  const m=new T.MeshLambertMaterial({color:0xffffff});
+  m.onBeforeCompile=sh=>{
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aR;varying vec4 vR;varying float vDd;')
+      .replace('#include <project_vertex>','#include <project_vertex>\nvR=aR;vDd=length(mvPosition.xyz);');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
+varying vec4 vR;varying float vDd;
+float rh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
+      .replace('#include <color_fragment>',`#include <color_fragment>
+      {float u=vR.x,w=vR.z,k=floor(vR.w+.5),x=(vR.y-.5)*w,ax=abs(x);
+       float nf=1.-smoothstep(10.,40.,vDd),ln=1.-smoothstep(30.,110.,vDd);
+       float g1=rh(floor(vec2(u,x)*16.));
+       vec2 sp=vec2(u,x)*.7,si=floor(sp),sf=fract(sp);sf=sf*sf*(3.-2.*sf);
+       float g2=mix(mix(rh(si),rh(si+vec2(1,0)),sf.x),mix(rh(si+vec2(0,1)),rh(si+vec2(1,1)),sf.x),sf.y);
+       vec3 c;
+       if(k<1.5){ /* asfalt, kantstein, stiplet midtstripe på hovedveier */
+         c=vec3(.042,.043,.047)*mix(1.,.88+.24*g1,nf)*(.9+.2*g2);
+         c=mix(c,vec3(.2,.195,.185),step(w*.5-.2,ax)*ln);
+         if(k<.5)c=mix(c,vec3(.42,.4,.33),step(ax,.07)*step(.55,fract(u/6.))*ln);}
+       else if(k<2.5){ /* heller 60x40 cm */
+         vec2 q=vec2(u/.6,x/.4);vec2 f=abs(fract(q)-.5);float gap=step(.46,max(f.x,f.y));
+         c=vec3(.15,.145,.14)*mix(1.,(.85+.3*rh(floor(q)))*(1.-.4*gap),nf);}
+       else if(k<3.5){c=vec3(.16,.14,.11)*mix(1.,.75+.5*g1,nf);}
+       else if(k<4.5){ /* treplanker på tvers */
+         float pl=floor(u/.24),gap=step(.88,fract(u/.24));
+         c=vec3(.11,.07,.04)*mix(1.,(.75+.5*rh(vec2(pl,0.)))*(1.-.6*gap),nf);}
+       else{ /* fortau: betongheller, kantstein mot veien */
+         vec2 q=vec2(u/.5,x/.5);vec2 f=abs(fract(q)-.5);float gap=step(.47,max(f.x,f.y));
+         c=vec3(.17,.165,.155)*mix(1.,(.9+.2*rh(floor(q)))*(1.-.3*gap),nf);}
+       diffuseColor.rgb=c;}`);};
+  scene.add(new T.Mesh(g,m));
+}
 
 /* ---------- bygninger ---------- */
 function clipHalf(poly,nx,nz,d){/* behold punkter der nx*u+nz*v+d >= 0 (Sutherland–Hodgman) */
@@ -175,7 +248,7 @@ D.b.forEach((B,bi)=>{
   const id=(bi*7.31)%97.3,bryg=B.f&4,school=B.f&16;
   const wallTop=(x,z)=>roofY(x,z)+(type==='f'?.45:0); /* flate tak får brystning */
   /* vegger: sett inn punkter der gavlen knekker (v=0) */
-  rings.forEach(ring=>{
+  if(!(B.f&128))rings.forEach(ring=>{
     let pts=ring;
     if(type==='g'){const q=[];for(let i=0;i<ring.length;i++){const a=ring[i],b=ring[(i+1)%ring.length],va=toV(...a),vb=toV(...b);q.push(a);
       if((va>0&&vb<0)||(va<0&&vb>0)){const t=va/(va-vb);q.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]);}}pts=q;}
@@ -183,8 +256,14 @@ D.b.forEach((B,bi)=>{
     for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length],len=Math.hypot(b[0]-a[0],b[1]-a[1]);if(len<.05)continue;
       const gab=bryg&&type==='g'&&Math.abs(((b[0]-a[0])*ax+(b[1]-a[1])*az)/len)<.4;
       if(gab)wallQuad(a[0],a[1],b[0],b[1],B.b,wallTop(...a),wallTop(...b),fc,id,B.f+8,toV(...a),toV(...b),B.W);
-      else wallQuad(a[0],a[1],b[0],b[1],B.b,wallTop(...a),wallTop(...b),fc,id+i*.37,B.f,0,len,len);}
+      else{let f=B.f;if(B.gm&&Math.hypot((a[0]+b[0])/2-B.gm[0],(a[1]+b[1])/2-B.gm[1])<.6)f+=64;
+        wallQuad(a[0],a[1],b[0],b[1],B.b,wallTop(...a),wallTop(...b),fc,id+i*.37,f,0,len,len);}}
   });
+  /* carport: stolper og takkant, ingen vegger */
+  if(B.f&128&&rings[0].length<=10){const r=rings[0];
+    r.forEach((p,i)=>{const g=ground(p[0],p[1])-.1,q=r[(i+1)%r.length];
+      const cx2=p[0]+(cx-p[0])*.06,cz2=p[1]+(cz-p[1])*.06;boxT(V3(cx2,(g+eave)/2,cz2),V3(.06,0,0),V3(0,(eave-g)/2,0),V3(0,0,.06),[.75,.73,.7]);
+      quadT(V3(p[0],eave+.07,p[1]),V3(q[0],eave+.07,q[1]),V3(q[0],eave-.12,q[1]),V3(p[0],eave-.12,p[1]),[.8,.78,.74]);});}
   /* Bryggen-gård: vindskier, hjørnebord og heisebjelke med kappe på gavlen mot Vågen (u=-L/2) */
   if(bryg&&type==='g'){
     const A=V3(ax,0,az),Vv=V3(-az,0,ax),Y=V3(0,1,0),P=(u,v,y)=>V3(cx+u*ax-v*az,y,cz+u*az+v*ax);
@@ -226,7 +305,8 @@ D.b.forEach((B,bi)=>{
     let tris;try{tris=T.ShapeUtils.triangulateShape(ext.map(p=>new T.Vector2(p[0],p[1])),rings.slice(1).map(r=>r.map(p=>new T.Vector2(p[0],p[1]))));}catch(e){tris=[];}
     const all=ext.concat(...rings.slice(1));
     tris.forEach(t=>{const P=t.map(k=>all[k]);const cr=(P[1][0]-P[0][0])*(P[2][1]-P[0][1])-(P[1][1]-P[0][1])*(P[2][0]-P[0][0]);
-      const o=cr>0?[0,2,1]:[0,1,2];o.forEach(k=>{RP.push(P[k][0],eave+.05,P[k][1]);RN.push(0,1,0);RC.push(rc[0]*.85,rc[1]*.85,rc[2]*.85);});});
+      const o=cr>0?[0,2,1]:[0,1,2];o.forEach(k=>{RP.push(P[k][0],eave+.05,P[k][1]);RN.push(0,1,0);RC.push(rc[0]*.85,rc[1]*.85,rc[2]*.85);});
+      if(B.f&128)[o[0],o[2],o[1]].forEach(k=>{RP.push(P[k][0],eave-.1,P[k][1]);RN.push(0,-1,0);RC.push(.2,.19,.18);});});
     return;
   }
   /* skrå tak: klipp omrisset i plane biter i takets lokale ramme (u langs mønet, v på tvers) */
@@ -248,7 +328,7 @@ function addSeg(ax,az,bx,bz){
   const x0=Math.floor((Math.min(ax,bx)+half-.5)/CG),x1=Math.floor((Math.max(ax,bx)+half+.5)/CG),z0=Math.floor((Math.min(az,bz)+half-.5)/CG),z1=Math.floor((Math.max(az,bz)+half+.5)/CG);
   for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){const k=j*CN+i;let c=cells.get(k);if(!c)cells.set(k,c=[]);c.push(ax,az,bx,bz);}
 }
-D.b.forEach(B=>{if(B.w<2)return;B.r.forEach(r=>{for(let i=0;i<r.length;i+=2){const j=(i+2)%r.length;addSeg(r[i]/10,r[i+1]/10,r[j]/10,r[j+1]/10);}});});
+D.b.forEach(B=>{if(B.w<2||B.f&128)return;B.r.forEach(r=>{for(let i=0;i<r.length;i+=2){const j=(i+2)%r.length;addSeg(r[i]/10,r[i+1]/10,r[j]/10,r[j+1]/10);}});});
 function collideCity(p){
   const lim=half-3;p.x=clamp(p.x,-lim,lim);p.z=clamp(p.z,-lim,lim);
   const c=cells.get(Math.floor((p.z+half)/CG)*CN+Math.floor((p.x+half)/CG));if(!c)return;
@@ -274,6 +354,7 @@ float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
 {
   float u=vWin.x,v=vWin.y,len=vWin.z,wh=vWin.w,fl=floor(vB.y+.5);
   float wood=mod(fl,2.),shop=mod(floor(fl/2.),2.),bryg=mod(floor(fl/4.),2.),gab=mod(floor(fl/8.),2.),school=mod(floor(fl/16.),2.);
+  float ob=mod(floor(fl/32.),2.),gport=mod(floor(fl/64.),2.);
   float id=floor(vB.x*10.+.5);
   vec3 base=diffuseColor.rgb,glass=vec3(.05,.07,.1),white=vec3(.9,.88,.83);
   float inWin=0.,frame=0.,mull=0.,door=0.,cell=0.,flr=0.,big=0.;
@@ -306,6 +387,12 @@ float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
     float wx=(fu-x0)/(x1-x0),wy=(fv-y0)/(y1-y0);
     if(school>.5)mull=inWin*max(step(.93,abs(fract(wx*3.)*2.-1.)),step(abs(wy-.72),.02));
     else mull=inWin*wood*max(step(abs(wx-.5),.035),step(.88,abs(fract(wy*3.)*2.-1.)));
+    inWin*=1.-ob;frame*=1.-ob;mull*=1.-ob;
+    if(gport>.5){ /* garasjeport(er): leddport med liggende felt, mørk karm */
+      float nD=max(1.,floor(len/3.)),sw=len/nD,fd=u-floor(u/sw)*sw,dw=min(2.5,sw-.5),d0=(sw-dw)*.5;
+      float inD=step(d0,fd)*step(fd,d0+dw)*step(v,2.1)*step(2.,len);
+      float fr=step(d0-.1,fd)*step(fd,d0+dw+.1)*step(v,2.2)*step(2.,len)*(1.-inD);
+      door=inD;frame=max(frame,fr);}
     float shopW=shop*step(v,3.)*step(.5,v)*step(.3,fu)*step(fu,2.4)*step(0.,lu)*step(lu,nC*cw)*step(2.2,len);
     big=shopW;inWin=max(inWin,shopW);frame*=1.-shop*step(v,3.);
   }
@@ -315,7 +402,9 @@ float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
   vec3 wall=base*(1.-wood*.18*step(.82,mix(fract(u/.22),fract(v/.19),bryg)));
   vec3 doorC=mix(base*.35,vec3(.16,.11,.08),.5);
   vec3 c=mix(wall,glass,inWin);
-  c=mix(c,doorC*(1.-.25*step(.94,fract(u/.14))),door);
+  c=mix(c,doorC*(1.-.25*step(.94,fract(u/.14))),door*(1.-gport));
+  c=mix(c,vec3(.5,.5,.48)*(1.-.3*step(.9,fract(v/.52))),door*gport);
+  c=mix(c,vec3(.12,.12,.12),frame*gport*(1.-door));
   vec3 frC=mix(white,vec3(.2,.34,.24),bryg*step(dot(base,vec3(.3,.59,.11)),.55));
   c=mix(c,frC,max(frame*max(wood,school),mull));
   diffuseColor.rgb=c;
