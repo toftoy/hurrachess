@@ -118,6 +118,6 @@ window.makeTraffic=function(X,o){
       const rb=br?1:.45;for(let k=2;k<4;k++){const j=(i*4+k)*3;lc[j]=rb;lc[j+1]=.06*rb;lc[j+2]=.04*rb;}
     });
     carM.instanceMatrix.needsUpdate=busM.instanceMatrix.needsUpdate=winM.instanceMatrix.needsUpdate=true;lg.attributes.position.needsUpdate=lg.attributes.color.needsUpdate=true;}
-  return {update,vehicles:V,roads:R};
+  return {update,vehicles:V,roads:R,lp,lc};
 };
 })();

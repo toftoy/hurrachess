@@ -20,7 +20,7 @@ function H(x,z){
   const fx=clamp((x+half)/step,0,G-1.001),fz=clamp((z+half)/step,0,G-1.001),ix=Math.floor(fx),iz=Math.floor(fz),ax=fx-ix,az=fz-iz,i=iz*G+ix;
   return (HG[i]*(1-ax)+HG[i+1]*ax)*(1-az)+(HG[i+G]*(1-ax)+HG[i+G+1]*ax)*az;
 }
-let far=null,sigLamps=null,sigGroup=[],traffic=null;const sigPhase=(t,g)=>{const p=(t+(g?8:0))%16;return p<7?2:p<8?1:0;};const busStops=[];const SEA=0,QS=new URLSearchParams(location.search); /* ?veier=0 ?relieff=0 ?brostein=0 for å finne hva som koster på telefonen */
+let far=null,sigPoles=[],sigLamps=null,sigGroup=[],traffic=null;const sigPhase=(t,g)=>{const p=(t+(g?8:0))%16;return p<7?2:p<8?1:0;};const busStops=[];const SEA=0,QS=new URLSearchParams(location.search); /* ?veier=0 ?relieff=0 ?brostein=0 for å finne hva som koster på telefonen */
 /* kaia foran Bryggen (fra tools/city/frontrow.py): u=x·a, s=x·s', fronten er u=f(s). E = avstand ut til vannkanten, Y = kaihøyde */
 const Q=D.quay?(()=>{const q=D.quay,ax=q.a[0],az=q.a[1],sx=-az,sz=ax,f=s=>(q.c[0]*s+q.c[1])*s+q.c[2];
   const sA=Math.floor(q.s0-14),N=Math.ceil(q.s1+14-sA)+1,E0=new Float32Array(N),Y0=new Float32Array(N),E=new Float32Array(N),Y=new Float32Array(N);
@@ -38,11 +38,12 @@ const ground=(x,z)=>Math.max(H(x,z),SEA+.15,Q?Q.deck(x,z):-99);
 const scene=new T.Scene();
 /* blåtime: lys horisont i vest, mørkere oppover */
 const FOGC=new T.Color(.125,.155,.255);const FOGD=D.hz&&QS.get('fjell')!=='0'?.0011:.0019;scene.fog=new T.FogExp2(FOGC,FOGD);scene.background=FOGC;
-const skyM=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,uniforms:{},
+const skyM=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,uniforms:{uR:{value:0}},
   vertexShader:'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`varying vec3 vD;void main(){float y=vD.y;vec3 hz=vec3(.15,.185,.3),lo=vec3(.2,.2,.31),zen=vec3(.04,.06,.145);
+  fragmentShader:`uniform float uR;varying vec3 vD;void main(){float y=vD.y;vec3 hz=vec3(.15,.185,.3),lo=vec3(.2,.2,.31),zen=vec3(.04,.06,.145);
     float w=max(0.,dot(normalize(vD.xz+1e-4),normalize(vec2(-.8,.2))));
     vec3 c=mix(hz,zen,smoothstep(0.,.5,y));c=mix(c,lo+vec3(.3,.13,.0)*pow(w,4.),(1.-smoothstep(-.02,.22,y))*(.5+.5*pow(w,2.)));
+    /* skydekke når det regner: grått, svakt lyst av byen nederst */c=mix(c,mix(vec3(.15,.16,.225),vec3(.06,.068,.1),smoothstep(-.02,.45,y)),uR*.85);
     gl_FragColor=vec4(c+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.,1.);}`}); /* målet er allerede sRGB: ingen gamma her (ga svart himmel før). Støyen hindrer striper */
 const sky=new T.Mesh(new T.SphereGeometry(3000,32,16),skyM);scene.add(sky);
 const stars=starField(900,2600,2);stars.material.opacity=.26;scene.add(stars);
@@ -55,17 +56,25 @@ let terrM;
    lit() legger dem inn i et Lambert-materiale: mørkt i smug, hjørner og under trær, og lampelys på bakke og vegger nær lyktene. */
 const LMN=1024,lmC=document.createElement('canvas');lmC.width=lmC.height=LMN;const lmT=new T.CanvasTexture(lmC);lmT.flipY=false;lmT.generateMipmaps=false;lmT.minFilter=T.LinearFilter;
 const aoT=new T.TextureLoader().load('assets/city/'+name+'_ao.jpg');aoT.flipY=false;aoT.generateMipmaps=false;aoT.minFilter=T.LinearFilter;
-const LIT=QS.get('lys')!=='0',litU={uLM:{value:lmT},uAO:{value:aoT},uLH:{value:half},uLK:{value:LIT?1:0}};
-function lit(sh,wall){Object.assign(sh.uniforms,litU);
+const LIT=QS.get('lys')!=='0',litU={uLM:{value:lmT},uAO:{value:aoT},uLH:{value:half},uLK:{value:LIT?1:0},uWet:{value:0},uRain:{value:0},uRT:{value:0}};let roadMask=null,regn=null;
+function lit(sh,wall,road){Object.assign(sh.uniforms,litU);
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vLP,vLN;').replace('#include <begin_vertex>','#include <begin_vertex>\nvLP=position;vLN=normal;');
-  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uLM,uAO;uniform float uLH,uLK;varying vec3 vLP,vLN;vec2 lmUV(vec2 p){return (p+uLH)/(2.*uLH);}vec3 lamp(vec2 p){vec3 l=texture2D(uLM,lmUV(p)).rgb;return l/(1.+1.1*l.g);}')
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uLM,uAO;uniform float uLH,uLK;varying vec3 vLP,vLN;uniform float uWet,uRain,uRT;vec2 lmUV(vec2 p){return (p+uLH)/(2.*uLH);}vec3 lamp(vec2 p){vec3 l=texture2D(uLM,lmUV(p)).rgb;return l/(1.+1.1*l.g);}')
     .replace('#include <aomap_fragment>',wall?`{vec2 n=normalize(vLN.xz+1e-5);float ao=texture2D(uAO,lmUV(vLP.xz+n*1.3)).r;ao=mix(ao*ao,1.,smoothstep(0.,1.,vWin.y/max(vWin.w,6.))*.75);
       float ev=(1.-smoothstep(0.,.55,vWin.w-vWin.y))*mod(floor(vB.y+.5),2.);ao*=1.-.45*ev; /* skygge under takskjegget på trehus */
       vec3 l1=lamp(vLP.xz+n*1.2),l2=lamp(vLP.xz+n*4.5);
       float dir=clamp(l2.g/(l1.g+.02),0.,1.4);reflectedLight.indirectDiffuse*=mix(1.,ao,uLK);reflectedLight.directDiffuse*=mix(1.,.45+.55*ao,uLK);
       totalEmissiveRadiance+=uLK*diffuseColor.rgb*max(l1,l2)*dir*(1.-.85*smoothstep(3.5,11.,vWin.y))*2.1;}`
     :`{float ao=texture2D(uAO,lmUV(vLP.xz)).r;ao*=ao;reflectedLight.indirectDiffuse*=mix(1.,ao,uLK);reflectedLight.directDiffuse*=mix(1.,.35+.65*ao,uLK);
-      totalEmissiveRadiance+=uLK*diffuseColor.rgb*lamp(vLP.xz)*7.;}`);}
+      totalEmissiveRadiance+=uLK*diffuseColor.rgb*lamp(vLP.xz)*7.;
+      /* vått: mørkere bakke; på vei og fortau himmelspeil med Fresnel, sølepytter og ringer fra dråpene */
+      reflectedLight.indirectDiffuse*=1.-.34*uWet;reflectedLight.directDiffuse*=1.-.34*uWet;totalEmissiveRadiance*=1.-.3*uWet;
+      ${road?`{float dv=length(vVD);vec3 V=vVD/max(dv,.01);float kd=floor(vR.w+.5),hard=(kd<1.5||(kd>6.5&&kd<8.5))?1.:(kd>2.5&&kd<3.5?.15:.4),F=.03+.97*pow(1.-clamp(-V.y,0.,1.),5.);
+        float pud=smoothstep(.5,.72,.7*vn(vLP.xz*.42)+.3*vn(vLP.xz*1.7))*hard;vec3 lm=lamp(vLP.xz);
+        vec3 rf=(vec3(.02,.028,.06)+lm*.10)*F*(.3+1.1*pud)*hard*ao;
+        float nr=1.-smoothstep(4.,9.,dv);if(nr>0.&&uRain>.05){vec2 q=vLP.xz*3.2,c=floor(q);float a=rh(c),t=fract(uRT*(1.1+a)+a*7.),b=rh(c+floor(uRT*(1.1+a)+a*7.)+3.);vec2 o=fract(q)-.5-.3*(vec2(b,fract(b*17.))-.5);
+          float d=length(o),rg=smoothstep(.045,.0,abs(d-t*.34))*(1.-t)*step(b,uRain*.75);rf+=nr*rg*(vec3(.012,.015,.025)+lm*.09)*(.4+pud)*hard;}
+        totalEmissiveRadiance+=rf*uWet*uLK;reflectedLight.indirectDiffuse*=1.-.35*pud*uWet;}`:''}}`);}
 /* ett stort mesh → ruter som deler de samme punktene, men har hver sin indeks og grensekule, så det som er bak deg ikke tegnes */
 function tiles(geo,mat,n=6){if(QS.get('ruter')==='0'){const m=new T.Mesh(geo,mat);scene.add(m);return m;}
   const P=geo.attributes.position.array,ix=geo.index?geo.index.array:null,N=ix?ix.length:P.length/3,B=Array.from({length:n*n},()=>[]);
@@ -301,11 +310,11 @@ if(D.roads&&QS.get('veier')!=='0'){
     D.roads.forEach(([kind,w,f,yy,br])=>{if(kind>1||br)return;c.lineWidth=Math.max(1,w-.8)*sc;c.beginPath();for(let i=0;i<f.length;i+=2){const x=(f[i]/10+half)*sc,y=(f[i+1]/10+half)*sc;i?c.lineTo(x,y):c.moveTo(x,y);}c.stroke();});}
   const mkTex=new T.CanvasTexture(mkc);mkTex.flipY=false;mkTex.generateMipmaps=false;mkTex.minFilter=T.LinearFilter;
   const m=new T.MeshLambertMaterial({color:0xffffff});
-  m.onBeforeCompile=sh=>{lit(sh);sh.uniforms.uMask={value:mkTex};sh.uniforms.uHalf={value:half};
-    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aR;varying vec4 vR;varying float vDd;varying vec2 vXZ;')
-      .replace('#include <project_vertex>','#include <project_vertex>\nvR=aR;vDd=length(mvPosition.xyz);vXZ=position.xz;');
+  roadMask=mkTex;m.onBeforeCompile=sh=>{lit(sh,false,true);sh.uniforms.uMask={value:mkTex};sh.uniforms.uHalf={value:half};
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aR;varying vec4 vR;varying float vDd;varying vec2 vXZ;varying vec3 vVD;')
+      .replace('#include <project_vertex>','#include <project_vertex>\nvVD=position+transpose(mat3(viewMatrix))*viewMatrix[3].xyz;vR=aR;vDd=length(mvPosition.xyz);vXZ=position.xz;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
-varying vec4 vR;varying float vDd;varying vec2 vXZ;uniform sampler2D uMask;uniform float uHalf;
+varying vec3 vVD;varying vec4 vR;varying float vDd;varying vec2 vXZ;uniform sampler2D uMask;uniform float uHalf;
 float rh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rh(i),rh(i+vec2(1,0)),f.x),mix(rh(i+vec2(0,1)),rh(i+vec2(1,1)),f.x),f.y);}`)
       .replace('#include <color_fragment>',`#include <color_fragment>
@@ -351,7 +360,7 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rh(i)
     const mk=(geo,mat,dy,g)=>{const L=g==null?pole:pole.filter(p=>p[4]===g),m=new T.InstancedMesh(geo,mat,Math.max(1,L.length)),o=new T.Object3D();m.count=L.length;L.forEach((p,k)=>{o.position.set(p[0],p[2]+dy,p[1]);o.rotation.set(0,-p[3],0);o.updateMatrix();m.setMatrixAt(k,o.matrix);});scene.add(m);return m;};
     mk(new T.CylinderGeometry(.06,.07,3.3,8).translate(0,1.65,0),new T.MeshLambertMaterial({color:C(0x2a2d30)}),0);
     mk(new T.BoxGeometry(.34,1.0,.28),new T.MeshLambertMaterial({color:C(0x1a1c1e)}),2.9);
-    sigLamps=[0,1].map(g=>[[0xff2a1a,3.22],[0xffb020,2.9],[0x30ff70,2.58]].map(([c,dy])=>{const mat=new T.MeshBasicMaterial({color:C(c)});mat.userData.c=C(c);mk(new T.BoxGeometry(.2,.2,.32),mat,dy,g);return mat;}));}
+    sigPoles=pole;sigLamps=[0,1].map(g=>[[0xff2a1a,3.22],[0xffb020,2.9],[0x30ff70,2.58]].map(([c,dy])=>{const mat=new T.MeshBasicMaterial({color:C(c)});mat.userData.c=C(c);mk(new T.BoxGeometry(.2,.2,.32),mat,dy,g);return mat;}));}
   /* holdeplasskilt: stolpe med skilt (buss på blått og navnet), sanntidsskjerm der NVDB sier det finnes */
   if(stopSigns.length){const cv=document.createElement('canvas'),CW=256,CH=160,cols=8,rows=Math.ceil(stopSigns.length/cols);cv.width=CW*cols;cv.height=CH*rows;const x2=cv.getContext('2d');
     stopSigns.forEach((s,i)=>{const ox=(i%cols)*CW,oy=Math.floor(i/cols)*CH;
@@ -958,6 +967,16 @@ if((D.crossings||[]).length){const cv=document.createElement('canvas');cv.width=
     inst(posts,new T.BoxGeometry(.1,1.1,.1).translate(0,.4,0),0x555a5e);inst(stones,new T.BoxGeometry(.38,.75,.38).translate(0,.2,0),0x6a6762);}
 }
 
+/* ---------- regn og våte gater (regn.js) ---------- */
+if(window.makeRegn&&roadMask){const HV=new Float32Array(G*G);for(let j=0;j<G;j++)for(let i=0;i<G;i++)HV[j*G+i]=vtxH(-half+i*step,-half+j*step);
+  const L=[],lc=D.name==='hellen'?[.86,.93,1]:[1,.76,.45];
+  D.lamps.forEach(l=>{const arm=l[4]===0,g=arm?ground(l[0]-Math.cos(l[3])*1.3,l[1]-Math.sin(l[3])*1.3):ground(l[0],l[1]);L.push([l[0],g+(l[2]||5.2),l[1],g,...lc,-1]);});
+  shopB.forEach(q=>{const w=q.wall;if(w){const x=w.cx+w.nx*.3,z=w.cz+w.nz*.3,g=ground(x,z);L.push([x,g+1.6,z,g,.9,.62,.34,-1]);}});
+  /* fasadelyset på Bryggen: varme butikkvinduer langs kaifronten */
+  if(Q)for(let i=16;i<Q.N-16;i+=3.6){const [x,z]=Q.at(Q.sA+i,.4),g=ground(x,z),k=.8+.5*hs(i);L.push([x,g+2+1.4*hs(i+.3),z,g,k,k*.62,k*.33,-1]);}
+  sigPoles.forEach(([x,z,y,a,g])=>[[1,.13,.08,3.22],[1,.6,.1,2.9],[.15,1,.42,2.58]].forEach((c,k)=>L.push([x,y+c[3],z,y,c[0],c[1],c[2],g*3+k])));
+  regn=makeRegn(X,{scene,H:HV,G,step,half,lights:L,mask:roadMask,stone:name==='bryggen'?.3:0,far:name==='bryggen'?430:130,litU,skyU:skyM.uniforms,stars,traffic});}
+
 /* ---------- stjerner og startpunkt fra dataene ---------- */
 const orbs=D.orbs.map(o=>V3(o[0],ground(o[0],o[1])+1.5,o[1]));
 const S0=D.start;
@@ -966,15 +985,15 @@ const credit=D.credit,told=[];
 return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:{bloom:.75},
   move:{speed:3.4,flight:false,ground:(x,z)=>ground(x,z)+1.7,limit:half*1.5,collide:collideCity},
   help:(name==='bryggen'?'Bryggen i Bergen, bygd fra åpne kartdata. ':'Området rundt Hellen skole, bygd fra åpne kartdata. ')+'Gå med «Gå»-knappen eller ved å gå på stedet. Finn 8 stjerner ved kjente bygg. Kart: '+credit+(name==='bryggen'?' Fasadene på kairekka: «Bryggen panorama» av Petr Šmerkl (Wikimedia Commons, CC BY-SA 3.0), bearbeidet.':''),
-  debug:{far,trees,D,H,walls,roofs,Q,shopB,get traffic(){return traffic;}},
+  debug:{far,trees,regn,D,H,walls,roofs,Q,shopB,get traffic(){return traffic;}},
   /* lyd: fjern bybrus, vind, båtplask nær sjøen og måker i ulike retninger */
   audioLayer(){
     const c=AU.ctx,out=c.createGain();out.gain.value=0;out.connect(AU.master);
     const src=c.createBufferSource();src.buffer=AU.brown;src.loop=true;src.start();
     const f=c.createBiquadFilter();f.type='lowpass';f.frequency.value=260;const g=c.createGain();g.gain.value=.55;src.connect(f);f.connect(g);g.connect(out);
     const w=c.createBufferSource();w.buffer=AU.white;w.loop=true;w.start();const wf=c.createBiquadFilter();wf.type='bandpass';wf.frequency.value=600;wf.Q.value=.6;const wg=c.createGain();wg.gain.value=.025;w.connect(wf);wf.connect(wg);wg.connect(out);
-    let gull=6;
-    return{out,tick(t,dt){
+    let gull=6;const rs=regn?regn.audio(out):null;
+    return{out,tick(t,dt){if(rs)rs(dt);
       const p=rig.position,nearSea=clamp(1-(H(p.x,p.z)-1)/12,0,1);
       wg.gain.value=.02+.02*Math.sin(t*.13)**2;
       if(Math.random()<dt*1.6*nearSea)noiseTick(AU.around?AU.around(6,-1.5,out):out,.25+Math.random()*.3,'lowpass',380+Math.random()*300,.05+.07*Math.random());
@@ -991,6 +1010,7 @@ return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:
     waterU.uTime.value=t;winU.uTime.value=t;sky.position.copy(rig.position);stars.position.copy(rig.position);
     if(sigLamps)sigLamps.forEach((G,g)=>{const ph=sigPhase(t,g),on=[ph===0,ph===1,ph===2];G.forEach((m,i)=>m.color.copy(m.userData.c).multiplyScalar(on[i]?1:.07));});
     if(trees)trees.update(rp);
+    if(regn){const s=[0,0,0,0,0,0];for(let g=0;g<2;g++)s[g*3+sigPhase(t,g)]=1;regn.update(t,dt,s);}
     if(traffic)traffic.update(t,dt);}
 };
 };
