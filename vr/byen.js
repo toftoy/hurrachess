@@ -37,20 +37,43 @@ const ground=(x,z)=>Math.max(H(x,z),SEA+.15,Q?Q.deck(x,z):-99);
 
 const scene=new T.Scene();
 /* blåtime: lys horisont i vest, mørkere oppover */
-const FOGC=C(0x33405e);const FOGD=D.hz&&QS.get('fjell')!=='0'?.0011:.0019;scene.fog=new T.FogExp2(FOGC,FOGD);scene.background=FOGC;
+const FOGC=new T.Color(.125,.155,.255);const FOGD=D.hz&&QS.get('fjell')!=='0'?.0011:.0019;scene.fog=new T.FogExp2(FOGC,FOGD);scene.background=FOGC;
 const skyM=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,fog:false,uniforms:{},
   vertexShader:'varying vec3 vD;void main(){vD=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:`varying vec3 vD;void main(){float y=vD.y;vec3 hz=vec3(.27,.31,.45),lo=vec3(.42,.38,.5),zen=vec3(.07,.1,.21);
+  fragmentShader:`varying vec3 vD;void main(){float y=vD.y;vec3 hz=vec3(.15,.185,.3),lo=vec3(.2,.2,.31),zen=vec3(.04,.06,.145);
     float w=max(0.,dot(normalize(vD.xz+1e-4),normalize(vec2(-.8,.2))));
-    vec3 c=mix(hz,zen,smoothstep(0.,.5,y));c=mix(c,lo+vec3(.25,.12,.02)*pow(w,4.),(1.-smoothstep(-.02,.22,y))*(.5+.5*pow(w,2.)));
-    gl_FragColor=vec4(pow(c,vec3(2.2)),1.);}`});
+    vec3 c=mix(hz,zen,smoothstep(0.,.5,y));c=mix(c,lo+vec3(.3,.13,.0)*pow(w,4.),(1.-smoothstep(-.02,.22,y))*(.5+.5*pow(w,2.)));
+    gl_FragColor=vec4(c+(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.,1.);}`}); /* målet er allerede sRGB: ingen gamma her (ga svart himmel før). Støyen hindrer striper */
 const sky=new T.Mesh(new T.SphereGeometry(3000,32,16),skyM);scene.add(sky);
-const stars=starField(900,2600,2);stars.material.opacity=.45;scene.add(stars);
-scene.add(new T.HemisphereLight(C(0x7286b8),C(0x3a3428),.62));
-const moon=new T.DirectionalLight(C(0xb8c8ec),.42);moon.position.set(-300,420,-200);scene.add(moon);
-scene.add(new T.AmbientLight(C(0x404860),.25));
+const stars=starField(900,2600,2);stars.material.opacity=.26;scene.add(stars);
+scene.add(new T.HemisphereLight(C(0x7c8cb4),C(0x3a3630),.44));
+const moon=new T.DirectionalLight(C(0xb8c8ec),.36);moon.position.set(-300,420,-200);scene.add(moon);
+scene.add(new T.AmbientLight(C(0x404860),.2));
 
 let terrM;
+/* ---------- bakt lys: uAO = himmelsikt fra laserdata (tools/city/canopy.py), uLM = lyskart fra lykter og butikker (canvas, fylles nederst når alle lykter er kjent) ----------
+   lit() legger dem inn i et Lambert-materiale: mørkt i smug, hjørner og under trær, og lampelys på bakke og vegger nær lyktene. */
+const LMN=1024,lmC=document.createElement('canvas');lmC.width=lmC.height=LMN;const lmT=new T.CanvasTexture(lmC);lmT.flipY=false;lmT.generateMipmaps=false;lmT.minFilter=T.LinearFilter;
+const aoT=new T.TextureLoader().load('assets/city/'+name+'_ao.jpg');aoT.flipY=false;aoT.generateMipmaps=false;aoT.minFilter=T.LinearFilter;
+const LIT=QS.get('lys')!=='0',litU={uLM:{value:lmT},uAO:{value:aoT},uLH:{value:half},uLK:{value:LIT?1:0}};
+function lit(sh,wall){Object.assign(sh.uniforms,litU);
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vLP,vLN;').replace('#include <begin_vertex>','#include <begin_vertex>\nvLP=position;vLN=normal;');
+  sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uLM,uAO;uniform float uLH,uLK;varying vec3 vLP,vLN;vec2 lmUV(vec2 p){return (p+uLH)/(2.*uLH);}vec3 lamp(vec2 p){vec3 l=texture2D(uLM,lmUV(p)).rgb;return l/(1.+1.1*l.g);}')
+    .replace('#include <aomap_fragment>',wall?`{vec2 n=normalize(vLN.xz+1e-5);float ao=texture2D(uAO,lmUV(vLP.xz+n*1.3)).r;ao=mix(ao*ao,1.,smoothstep(0.,1.,vWin.y/max(vWin.w,6.))*.75);
+      float ev=(1.-smoothstep(0.,.55,vWin.w-vWin.y))*mod(floor(vB.y+.5),2.);ao*=1.-.45*ev; /* skygge under takskjegget på trehus */
+      vec3 l1=lamp(vLP.xz+n*1.2),l2=lamp(vLP.xz+n*4.5);
+      float dir=clamp(l2.g/(l1.g+.02),0.,1.4);reflectedLight.indirectDiffuse*=mix(1.,ao,uLK);reflectedLight.directDiffuse*=mix(1.,.45+.55*ao,uLK);
+      totalEmissiveRadiance+=uLK*diffuseColor.rgb*max(l1,l2)*dir*(1.-.85*smoothstep(3.5,11.,vWin.y))*2.1;}`
+    :`{float ao=texture2D(uAO,lmUV(vLP.xz)).r;ao*=ao;reflectedLight.indirectDiffuse*=mix(1.,ao,uLK);reflectedLight.directDiffuse*=mix(1.,.35+.65*ao,uLK);
+      totalEmissiveRadiance+=uLK*diffuseColor.rgb*lamp(vLP.xz)*7.;}`);}
+/* ett stort mesh → ruter som deler de samme punktene, men har hver sin indeks og grensekule, så det som er bak deg ikke tegnes */
+function tiles(geo,mat,n=6){if(QS.get('ruter')==='0'){const m=new T.Mesh(geo,mat);scene.add(m);return m;}
+  const P=geo.attributes.position.array,ix=geo.index?geo.index.array:null,N=ix?ix.length:P.length/3,B=Array.from({length:n*n},()=>[]);
+  for(let i=0;i<N;i+=3){const a=ix?ix[i]:i,b=ix?ix[i+1]:i+1,c=ix?ix[i+2]:i+2,q=v=>clamp(Math.floor(((P[a*3+v]+P[b*3+v]+P[c*3+v])/3+half)/(2*half)*n),0,n-1);B[q(2)*n+q(0)].push(a,b,c);}
+  const grp=new T.Group(),lo=V3(),hi=V3(),v=V3();
+  B.forEach(L=>{if(!L.length)return;const g=new T.BufferGeometry();for(const k in geo.attributes)g.setAttribute(k,geo.attributes[k]);g.setIndex(L);
+    lo.setScalar(1e9);hi.setScalar(-1e9);for(const k of L){v.fromArray(P,k*3);lo.min(v);hi.max(v);}g.boundingSphere=new T.Sphere(lo.clone().add(hi).multiplyScalar(.5),lo.distanceTo(hi)/2);grp.add(new T.Mesh(g,mat));});
+  scene.add(grp);return grp;}
 /* høyden i terrengets hjørnepunkter (sjø senket, bakken under kaidekket senket), og eksakt høyde på trekantene (samme diagonal som meshet) */
 /* bilveier skjærer/fyller terrenget: hjørnepunkter innen bredde/2 + fortau + 1,15 rute fra en bilvei (så ingen trekant som berører veien eller fortauet heller inn over dem) får veiens høyde −.18 (nærmeste vei vinner) */
 const RO=new Float32Array(G*G).fill(NaN),RD=new Float32Array(G*G).fill(1e9);
@@ -83,12 +106,14 @@ function Ht(x,z){const fx=clamp((x+half)/step,0,G-1.001),fz=clamp((z+half)/step,
   for(let k=0;k<128*128;k++){const v=Math.min(255,Math.max(0,(nz[k]/1.875-.5)*260+128+(Math.random()-.5)*50));im.data[k*4]=im.data[k*4+1]=im.data[k*4+2]=v;im.data[k*4+3]=255;}
   dx.putImageData(im,0,0);const dT=new T.CanvasTexture(dc);dT.wrapS=dT.wrapT=T.RepeatWrapping;
   const m=new T.MeshLambertMaterial({map:gT});terrM=m;
-  m.onBeforeCompile=sh=>{sh.uniforms.uDet={value:dT};sh.uniforms.uCob={value:name==='bryggen'&&QS.get('brostein')!=='0'?1:0};
+  m.onBeforeCompile=sh=>{lit(sh);sh.uniforms.uDet={value:dT};sh.uniforms.uCob={value:name==='bryggen'&&QS.get('brostein')!=='0'?1:0};
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vWp;varying float vNy,vDd;').replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvWp=(modelMatrix*vec4(transformed,1.)).xyz;vNy=objectNormal.y;vDd=length(mvPosition.xyz);');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D uDet;uniform float uCob;varying vec3 vWp;varying float vNy,vDd;')
       .replace('#include <map_fragment>',`#include <map_fragment>
       /* vannfarge i bakketeksturen over havnivå (strandkant, kaidekk) blir stein */
       {vec3 c=diffuseColor.rgb;if(c.b>c.r*1.8&&vWp.y>.05)diffuseColor.rgb=vec3(.12,.116,.108);}
+      /* vintergress: demp sommergrønt mot gulbrunt */
+      {vec3 c=diffuseColor.rgb;float gr=smoothstep(1.08,1.4,c.g/max(c.r,.004))*step(c.b,c.g);diffuseColor.rgb=mix(c,dot(c,vec3(.3,.6,.1))*vec3(1.12,1.02,.62),.62*gr);}
       {float dd=vDd; /* cameraPosition finnes ikke i Lambert (r128) */float k=1.-smoothstep(25.,90.,dd);
        float a=texture2D(uDet,vWp.xz/2.3).r,b=texture2D(uDet,vWp.xz/11.).r;
        diffuseColor.rgb*=mix(1.,.72+.56*a,.55*k)*mix(1.,.8+.4*b,.6)*.85;
@@ -101,7 +126,7 @@ function Ht(x,z){const fx=clamp((x+half)/step,0,G-1.001),fz=clamp((z+half)/step,
         diffuseColor.rgb*=mix(1.,(.75+.28*tone)*(1.-.38*gap)*(1.04-.3*e*e),pav);}
        /* bratte skråninger og kaikanter: mørk stein, svakt murt mønster nederst */
        float st=smoothstep(.95,.82,vNy);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.16,.155,.15)*(.75+.5*a)*(.85+.15*step(.5,fract(vWp.y*2.5))),st*(1.-smoothstep(4.,9.,vWp.y)));}`);};
-  const terr=new T.Mesh(g,m);scene.add(terr);
+  tiles(g,m);
 }
 /* ---------- sjø: mørkt vann med himmelrefleks og krusninger ---------- */
 
@@ -118,12 +143,12 @@ void main(){vec3 v=normalize(cameraPosition-vW);
   vec3 n=normalize(vec3((sin(p.x*1.7+t*.9)*.05+sin(p.y*2.3-t*1.1)*.04+sin((p.x+p.y)*4.1+t*1.7)*.02)*fade,1.,(cos(p.y*1.9+t*.8)*.05+cos((p.x-p.y)*3.7-t*1.3)*.025)*fade));
   float f=pow(1.-max(0.,dot(n,v)),3.)*.85+.14;
   vec3 r=reflect(-v,n);float w=max(0.,dot(normalize(r.xz+1e-4),normalize(vec2(-.8,.2))));
-  vec3 sky=mix(vec3(.27,.31,.45),vec3(.07,.1,.21),smoothstep(0.,.5,r.y))+vec3(.2,.1,.03)*pow(w,4.)*(1.-smoothstep(0.,.2,r.y));
-  vec3 c=mix(vec3(.025,.05,.07),sky,f);
+  vec3 sky=mix(vec3(.16,.19,.3),vec3(.04,.06,.145),smoothstep(0.,.5,r.y))+vec3(.2,.1,.03)*pow(w,4.)*(1.-smoothstep(0.,.2,r.y));
+  vec3 c=mix(vec3(.02,.035,.06),sky,f);
   /* bylys som glitrer i krusningene */
   float gl=pow(max(0.,sin(p.x*9.+t*1.3+sin(p.y*3.))*sin(p.y*8.-t*1.1+sin(p.x*2.7))),14.);
   c+=vec3(1.,.7,.38)*gl*(.35+.65*f)*.9*(1.-smoothstep(20.,70.,dd));
-  gl_FragColor=vec4(pow(c,vec3(2.2)),1.);
+  gl_FragColor=vec4(c,1.);
 #include <fog_fragment>
 }`});
 const waterU=waterM.uniforms;
@@ -150,7 +175,7 @@ if(D.hz&&QS.get('fjell')!=='0'){const Z=D.hz,NA=Z.na,NR=Z.nr,rw=atob(Z.h),hz=new
         float rock=1.-smoothstep(.62,.82,N.y);
         vec3 c=mix(vec3(.065,.085,.125),vec3(.1,.105,.125),rock);c=mix(c,vec3(.42,.47,.62),sn);
         float l=.55+.45*max(dot(N,uMoon),0.);c*=l*(.85+.3*vn(vW.xz*.004));
-        float L=length(vW-cameraPosition);vec3 hz=mix(uF,vec3(.075,.095,.2),smoothstep(900.,2500.,L));gl_FragColor=vec4(mix(c,hz,air(L)),1.);}`});
+        float L=length(vW-cameraPosition);vec3 hz=mix(uF,vec3(.13,.16,.27),smoothstep(900.,2500.,L));gl_FragColor=vec4(mix(c,hz,air(L)),1.);}`});
   const fm0=new T.Mesh(g,fm);fm0.frustumCulled=false;fm0.renderOrder=-1;scene.add(fm0);
   /* lys i liene: flest nær sjøen, færre oppover (ingen data for hus her, bare tetthet etter høyde) */
   let sd=7;const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647,lp=[],lc=[];
@@ -276,7 +301,7 @@ if(D.roads&&QS.get('veier')!=='0'){
     D.roads.forEach(([kind,w,f,yy,br])=>{if(kind>1||br)return;c.lineWidth=Math.max(1,w-.8)*sc;c.beginPath();for(let i=0;i<f.length;i+=2){const x=(f[i]/10+half)*sc,y=(f[i+1]/10+half)*sc;i?c.lineTo(x,y):c.moveTo(x,y);}c.stroke();});}
   const mkTex=new T.CanvasTexture(mkc);mkTex.flipY=false;mkTex.generateMipmaps=false;mkTex.minFilter=T.LinearFilter;
   const m=new T.MeshLambertMaterial({color:0xffffff});
-  m.onBeforeCompile=sh=>{sh.uniforms.uMask={value:mkTex};sh.uniforms.uHalf={value:half};
+  m.onBeforeCompile=sh=>{lit(sh);sh.uniforms.uMask={value:mkTex};sh.uniforms.uHalf={value:half};
     sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aR;varying vec4 vR;varying float vDd;varying vec2 vXZ;')
       .replace('#include <project_vertex>','#include <project_vertex>\nvR=aR;vDd=length(mvPosition.xyz);vXZ=position.xz;');
     sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
@@ -317,7 +342,7 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(rh(i)
          c=mix(c,vec3(.24,.235,.225),step(xi,.18));
          float tk=step(.45,xi)*step(xi,.95);c=mix(c,vec3(.3,.29,.27)*mix(1.,.8+.4*step(.5,fract(u/.05)),nf*(1.-smoothstep(4.,8.,vDd))),tk);}
        diffuseColor.rgb=c;}`);};
-  scene.add(new T.Mesh(g,m));
+  tiles(g,m);
   /* lyskryss: stolpe på høyre side med lyshode; rødt, gult og grønt skifter i takt (16 s) */
   const sig=D.signals||[];
   /* to grupper per kryss: veier på tvers av hverandre har grønt etter tur (gruppe 0 grønt 0–7 s, gruppe 1 grønt 8–15 s av 16) */
@@ -430,7 +455,7 @@ D.b.forEach((B,bi)=>{
     if(type==='s')return eave+rh*(v+Wd)/(2*Wd);
     return eave;};
   const fc=shade(B.fc,1),rc=shade(B.rc,B.f&4?.72:.95);
-  const id=(bi*7.31)%97.3,bryg=B.f&4,school=B.f&16;
+  const id=((bi*73)%973)/10,bryg=B.f&4,school=B.f&16;
   const wallTop=(x,z)=>roofY(x,z)+(type==='f'?.45:0); /* flate tak får brystning */
   /* vegger: sett inn punkter der gavlen knekker (v=0) */
   if(!(B.f&128))rings.forEach(ring=>{
@@ -442,7 +467,7 @@ D.b.forEach((B,bi)=>{
       const gab=bryg&&type==='g'&&Math.abs(((b[0]-a[0])*ax+(b[1]-a[1])*az)/len)<.4;
       if(gab)wallQuad(a[0],a[1],b[0],b[1],B.b,wallTop(...a),wallTop(...b),fc,id,B.f+8,toV(...a),toV(...b),B.W);
       else{let f=B.f;if(B.gm&&Math.hypot((a[0]+b[0])/2-B.gm[0],(a[1]+b[1])/2-B.gm[1])<.6)f+=64;
-        wallQuad(a[0],a[1],b[0],b[1],B.b,wallTop(...a),wallTop(...b),fc,id+i*.37,f,0,len,len);}}
+        wallQuad(a[0],a[1],b[0],b[1],B.b,wallTop(...a),wallTop(...b),fc,id+i*.4,f,0,len,len);}}
   });
   /* carport: stolper og takkant, ingen vegger */
   if(B.f&128&&rings[0].length<=10){const r=rings[0];
@@ -529,7 +554,7 @@ wallG.setAttribute('position',new T.Float32BufferAttribute(WP,3));wallG.setAttri
 wallG.setAttribute('aW',new T.Float32BufferAttribute(WA,4));wallG.setAttribute('aB',new T.Float32BufferAttribute(WB,2));wallG.setIndex(WI);wallG.computeVertexNormals();
 const wallM=new T.MeshLambertMaterial({vertexColors:true});
 wallM.onBeforeCompile=sh=>{
-  Object.assign(sh.uniforms,winU);
+  lit(sh,true);Object.assign(sh.uniforms,winU);
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aW;attribute vec2 aB;varying vec4 vWin;varying vec2 vB;')
     .replace('#include <begin_vertex>','#include <begin_vertex>\nvWin=aW;vB=aB;');
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
@@ -579,7 +604,7 @@ float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
       float fr=step(d0-.1,fd)*step(fd,d0+dw+.1)*step(v,2.2)*step(2.,len)*(1.-inD);
       door=inD;frame=max(frame,fr);}
     float shopW=shop*step(v,3.)*step(.5,v)*step(.3,fu)*step(fu,2.4)*step(0.,lu)*step(lu,nC*cw)*step(2.2,len);
-    big=shopW;inWin=max(inWin,shopW);frame*=1.-shop*step(v,3.);
+    big=shopW;inWin=max(inWin,shopW);mull=mix(mull,max(step(abs(fu-1.35),.04),step(abs(v-2.35),.04)),shopW);frame*=1.-shop*step(v,3.);
   }
   float r=hsh(vec3(id,flr,cell));
   float lit=step(r,uLit*(1.-.55*school)+big*.25);
@@ -595,14 +620,14 @@ float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
   diffuseColor.rgb=c;
   totalEmissiveRadiance+=inWin*(1.-mull)*lit*warm*(.5+.35*hsh(vec3(id,cell,flr)))*(1.-.4*big);
   /* Bryggen er flomlyst om kvelden: varmt lys nedenfra som tones ut oppover */
-  totalEmissiveRadiance+=bryg*c*vec3(1.,.78,.52)*.55*(1.-smoothstep(0.,13.,v))*(1.-inWin);
+  totalEmissiveRadiance+=bryg*c*vec3(1.,.78,.52)*.55*(1.-smoothstep(0.,13.,v))*(1.-inWin)*mix(1.,smoothstep(.35,.8,texture2D(uAO,lmUV(vLP.xz+normalize(vLN.xz+1e-5)*2.5)).r),uLK); /* bare mot åpen plass, ikke i smugene */
   /* brystning på flate tak: lys beslagkant */
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.6,.6,.6),step(wh-.12,v)*step(wh,1e4)*(1.-wood));
   /* sokkel og mørkere nede */
   diffuseColor.rgb*=mix(.75,1.,step(.45,v))*(.62+.38*smoothstep(0.,4.,v));
 }`);
 };
-const walls=new T.Mesh(wallG,wallM);scene.add(walls);
+const walls=tiles(wallG,wallM);
 /* ---------- kaia: dekk i samme materiale som bakken (skjuler den hakkete strandkanten), kaimur, kantstein, pullerter og lyktestolper ---------- */
 if(Q){
   const {E,Y,N,sA,at}=Q,dp=[],du=[],di=[],uvOf=(x,z)=>[clamp((x+half)/(2*half),0,1),1-clamp((z+half)/(2*half),0,1)];
@@ -720,21 +745,50 @@ if(shopB.length){
   scene.add(new T.Mesh(dg,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})));
 }
 const roofG=new T.BufferGeometry();roofG.setAttribute('position',new T.Float32BufferAttribute(RP,3));roofG.setAttribute('normal',new T.Float32BufferAttribute(RN,3));roofG.setAttribute('color',new T.Float32BufferAttribute(RC,3));
-const roofs=new T.Mesh(roofG,new T.MeshLambertMaterial({vertexColors:true}));scene.add(roofs);
+const roofs=tiles(roofG,new T.MeshLambertMaterial({vertexColors:true}));
 
-/* ---------- trær: løvtrær (rund krone) og bartrær (kjegler), instansiert ---------- */
-{
-  const decid=(()=>{const tr=new T.CylinderGeometry(.12,.18,2.4,5).translate(0,1.2,0);
-    const pos=[],col=[];[[tr,[.28,.22,.17]],[new T.IcosahedronGeometry(1.9,0).translate(0,3.7,0),[1,1,1]],[new T.IcosahedronGeometry(1.3,0).rotateY(.6).translate(.7,4.9,.3),[1,1,1]]].forEach(([g,c])=>{const n=g.toNonIndexed();const p=n.attributes.position.array;for(let i=0;i<p.length;i+=3){pos.push(p[i],p[i+1],p[i+2]);const j=c[0]===1?.8+.2*Math.random():1;col.push(c[0]*j,c[1]*j,c[2]*j);}});
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals();return g;})();
-  const conif=(()=>{const parts=[[new T.CylinderGeometry(.1,.14,1.2,5).translate(0,.6,0),[.28,.22,.17]],[new T.ConeGeometry(1.8,3.2,7).translate(0,2.4,0),[1,1,1]],[new T.ConeGeometry(1.35,2.6,7).translate(0,3.9,0),[1,1,1]],[new T.ConeGeometry(.85,2.2,7).translate(0,5.2,0),[1,1,1]]];
-    const pos=[],col=[];parts.forEach(([g,c])=>{const n=g.toNonIndexed();const p=n.attributes.position.array;for(let i=0;i<p.length;i+=3){pos.push(p[i],p[i+1],p[i+2]);col.push(...c);}});
-    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals();return g;})();
-  const lists=[D.trees.filter(t=>t[3]===0),D.trees.filter(t=>t[3]===1)];
-  [[decid,lists[0],[[.24,.34,.16],[.3,.38,.18],[.2,.3,.15],[.34,.36,.2]]],[conif,lists[1],[[.12,.2,.13],[.14,.22,.14],[.1,.17,.12]]]].forEach(([g,L,cols])=>{
-    if(!L.length)return;const m=new T.InstancedMesh(g,new T.MeshLambertMaterial({vertexColors:true}),L.length);const d=new T.Object3D(),c=new T.Color();
-    L.forEach((t,i)=>{d.position.set(t[0],H(t[0],t[1])-.1,t[1]);d.rotation.y=(i*2.39)%TAU;d.scale.setScalar(t[2]);d.updateMatrix();m.setMatrixAt(i,d.matrix);const k=cols[i%cols.length];c.setRGB(k[0],k[1],k[2]);m.setColorAt(i,c);});
-    scene.add(m);});
+/* ---------- trær: målt i laserdata (x, z, høyde, krone), tegnet som bilder fra 8 retninger (assets/tex/trees.webp, tools/trees/bake.js) ----------
+   Langt unna: ett kvadrat som snur seg mot deg. Nærmere enn ca. 26 m: fire faste plan i kryss, hvert med sitt eget bilde, så treet får dybde i brillene. */
+let trees=null;
+if(D.tr&&QS.get('traer')!=='0'){
+  const rw=atob(D.tr),n=rw.length/8,u8=new Uint8Array(rw.length);for(let i=0;i<rw.length;i++)u8[i]=rw.charCodeAt(i);const A=new Int16Array(u8.buffer);
+  const P=new Float32Array(n*4),K=new Float32Array(n*3),FR=[[320/220,.599],[320/310,.33],[320/310,.285],[320/310,.291]]; /* rutehøyde per trehøyde, kroneradius per høyde */
+  for(let i=0;i<n;i++){const x=A[i*4]/10,z=A[i*4+1]/10,h=A[i*4+2]/10,w=A[i*4+3]/10,q=Math.abs(Math.sin(i*12.9898)*43758.5453)%1,kd=w<0?(q<.7?2:3):(h>9||q<.35?1:0);
+    P[i*4]=x;P[i*4+1]=Ht(x,z)-.12;P[i*4+2]=z;P[i*4+3]=h*FR[kd][0];K[i*3]=kd;K[i*3+1]=q*TAU;K[i*3+2]=clamp(Math.abs(w)/2/(h*FR[kd][1]),.8,1.35);}
+  const tT=new T.TextureLoader().load('assets/tex/trees.webp');tT.premultiplyAlpha=true;tT.anisotropy=4;
+  const mk=near=>new T.ShaderMaterial({uniforms:Object.assign({uT:{value:tT},uF:{value:FOGC}},litU),defines:near?{NEAR:1}:{},alphaToCoverage:true,side:T.DoubleSide,
+    vertexShader:`attribute vec4 iP;attribute vec3 iK;attribute float aK;uniform sampler2D uLM,uAO;uniform float uLH;
+      varying vec4 vU;varying vec3 vA,vLi;varying float vM,vF,vH;
+      void main(){vec2 d=cameraPosition.xz-iP.xz;float L=length(d);d/=max(L,.01);
+        #ifdef NEAR
+          float a=aK*.7853982+iK.y;vec2 nn=vec2(-sin(a),cos(a));if(dot(nn,d)<0.){a+=3.1415927;nn=-nn;}vF=smoothstep(.3,.8,dot(nn,d))*(1.-smoothstep(22.,28.,L));
+        #else
+          float a=atan(-d.x,d.y);vF=smoothstep(20.,25.,L);
+        #endif
+        vec2 r=vec2(cos(a),sin(a));float v=mod((a-iK.y)/.7853982,8.),v0=floor(v);vM=v-v0;
+        #ifdef NEAR
+          v0=mod(floor(v+.5),8.);vM=0.;
+        #endif
+        float w=iP.w*.8*iK.z;vec3 p=vec3(iP.x,iP.y+(uv.y-.01)*iP.w,iP.z);p.xz+=r*(uv.x-.5)*w;
+        float ty=1.-(iK.x+1.-uv.y)/4.;vU=vec4((v0+uv.x)/8.,ty,(mod(v0+1.,8.)+uv.x)/8.,ty);
+        vec2 q=(iP.xz+uLH)/(2.*uLH);float ao=texture2D(uAO,q).r;vA=mix(vec3(.05,.058,.085),vec3(.17,.2,.31),uv.y*.75+.25*ao);vLi=texture2D(uLM,q).rgb*3.2;vH=uv.y*iP.w;
+        vec4 mv=viewMatrix*vec4(p,1.);float D=length(mv.xyz);vK_F=1.-exp(-${(FOGD*FOGD).toExponential(6)}*D*D);gl_Position=projectionMatrix*mv;}`.replace('varying float vM','varying float vK_F,vM'),
+    fragmentShader:`uniform sampler2D uT;uniform vec3 uF;varying vec4 vU;varying vec3 vA,vLi;varying float vK_F,vM,vF,vH;
+      void main(){vec4 t=texture2D(uT,vU.xy);
+        #ifndef NEAR
+          t=mix(t,texture2D(uT,vU.zw),smoothstep(.3,.7,vM));
+        #endif
+        float a=clamp(t.a*1.35,0.,1.)*vF;if(a<.1)discard;vec3 c=pow(t.rgb/max(t.a,.01),vec3(2.2));
+        c*=vA*1.9+vLi*(1.-.9*smoothstep(3.,12.,vH));gl_FragColor=vec4(mix(pow(c,vec3(.4545)),uF,vK_F),a);}`});
+  const quad=ks=>{const g=new T.InstancedBufferGeometry(),p=[],uv=[],k=[],ix=[];ks.forEach((q,i)=>{[[0,0],[1,0],[1,1],[0,1]].forEach(([u,v])=>{p.push(u,v,0);uv.push(u,v);k.push(q);});ix.push(i*4,i*4+1,i*4+2,i*4,i*4+2,i*4+3);});
+    g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('aK',new T.Float32BufferAttribute(k,1));g.setIndex(ix);return g;};
+  const fg=quad([0]);fg.setAttribute('iP',new T.InstancedBufferAttribute(P,4));fg.setAttribute('iK',new T.InstancedBufferAttribute(K,3));fg.instanceCount=n;
+  const MX=96,ng=quad([0,1,2,3]),nP=new T.InstancedBufferAttribute(new Float32Array(MX*4),4),nK=new T.InstancedBufferAttribute(new Float32Array(MX*3),3);nP.usage=nK.usage=T.DynamicDrawUsage;ng.setAttribute('iP',nP);ng.setAttribute('iK',nK);ng.instanceCount=0;
+  const fm=new T.Mesh(fg,mk(false)),nm=new T.Mesh(ng,mk(true));fm.frustumCulled=nm.frustumCulled=false;scene.add(fm,nm);
+  let lx=1e9,lz=1e9;
+  trees={n,far:fm,near:nm,update(p){if(Math.hypot(p.x-lx,p.z-lz)<2)return;lx=p.x;lz=p.z;let c=0;
+    for(let i=0;i<n&&c<MX;i++){const dx=P[i*4]-lx,dz=P[i*4+2]-lz;if(dx*dx+dz*dz<900){for(let k=0;k<4;k++)nP.array[c*4+k]=P[i*4+k];for(let k=0;k<3;k++)nK.array[c*3+k]=K[i*3+k];c++;}}
+    ng.instanceCount=c;nP.needsUpdate=nK.needsUpdate=true;}};
 }
 
 /* ---------- gangfeltskilt (516): blått kvadrat, hvit trekant, sort fotgjenger, på begge sider av veien ---------- */
@@ -747,11 +801,11 @@ if((D.crossings||[]).length){const cv=document.createElement('canvas');cv.width=
   const tx=new T.CanvasTexture(cv),cr=D.crossings,N=cr.length*2;
   const sg=new T.InstancedMesh(new T.PlaneGeometry(.62,.62),new T.MeshBasicMaterial({map:tx,side:T.DoubleSide,color:C(0x8c8c8c)}),N);
   const po=new T.InstancedMesh(new T.CylinderGeometry(.035,.035,1,5,1,true).translate(0,.5,0),new T.MeshLambertMaterial({color:C(0x8a8f94)}),N);
-  const o=new T.Object3D();let i=0;
-  cr.forEach(([cx,cz,cy,a,w])=>{const dx=Math.cos(a),dz=Math.sin(a);[-1,1].forEach(sd=>{const px=cx-dz*sd*(w/2+1.1),pz=cz+dx*sd*(w/2+1.1),g=ground(px,pz);
+  const o=new T.Object3D(),sp=[];let i=0;
+  cr.forEach(([cx,cz,cy,a,w])=>{const dx=Math.cos(a),dz=Math.sin(a);[-1,1].forEach(sd=>{const px=cx-dz*sd*(w/2+1.1),pz=cz+dx*sd*(w/2+1.1),g=ground(px,pz);if(sp.some(q=>Math.hypot(q[0]-px,q[1]-pz)<9))return;sp.push([px,pz]); /* ett skilt per hjørne */
     o.position.set(px,g,pz);o.rotation.set(0,Math.atan2(dx,dz),0);o.scale.set(1,2.55,1);o.updateMatrix();po.setMatrixAt(i,o.matrix);
     o.position.y=g+2.25;o.scale.set(1,1,1);o.updateMatrix();sg.setMatrixAt(i,o.matrix);i++;});});
-  scene.add(sg,po);}
+  sg.count=po.count=i;scene.add(sg,po);}
 /* ---------- gatelys: glød i lyktene og lyse flekker på bakken (én Points-sky + én mesh) ---------- */
 {
   const n=D.lamps.length,p=new Float32Array(n*3),LED=D.name==='hellen',lc=LED?'235,242,255':'255,214,150',pc=LED?'215,228,255':'255,200,130';
@@ -762,20 +816,12 @@ if((D.crossings||[]).length){const cv=document.createElement('canvas');cv.width=
     vertexShader:'uniform float uPx;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=clamp(.4*uPx/-mv.z,1.5,40.);gl_Position=projectionMatrix*mv;}',
     fragmentShader:'uniform sampler2D uTex;void main(){vec4 t=texture2D(uTex,gl_PointCoord);gl_FragColor=vec4(t.rgb*t.a*1.3,1.);}'});
   const pts=new T.Points(g,m);pts.frustumCulled=false;scene.add(pts);
-  /* lysflekker: én kvadrat per lykt, drapert flatt like over bakken */
-  const q=[],uv=[],ix=[],vc=[],M=4;D.lamps.forEach((l,i)=>{const s=5.5,o=i*M*M;
-    for(let b=0;b<M;b++)for(let a=0;a<M;a++){const u=a/(M-1),v=b/(M-1),x=l[0]+(u*2-1)*s,z=l[1]+(v*2-1)*s,g=ground(x,z),w=g>.2;q.push(x,(w?g:ground(l[0],l[1]))+.22,z);uv.push(u,v);vc.push(w,w,w);}
-    for(let b=0;b<M-1;b++)for(let a=0;a<M-1;a++){const k=o+b*M+a;ix.push(k,k+M,k+1,k+1,k+M,k+M+1);}});
-  const pg=new T.BufferGeometry();pg.setAttribute('position',new T.Float32BufferAttribute(q,3));pg.setAttribute('uv',new T.Float32BufferAttribute(uv,2));pg.setAttribute('color',new T.Float32BufferAttribute(vc,3));pg.setIndex(ix);
-  /* lysflekk med våt glans: små glimt som skifter når du beveger deg (bergensk regnvær), bare nær */
-  const pm=new T.ShaderMaterial({uniforms:{map:{value:glowTex(pc)},uO:{value:LED?.36:.3}},transparent:true,depthWrite:false,blending:T.AdditiveBlending,polygonOffset:true,polygonOffsetFactor:-2,
-    vertexShader:'attribute vec3 color;varying vec2 vUv;varying vec3 vC,vW;void main(){vUv=uv;vC=color;vW=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}',
-    fragmentShader:`uniform sampler2D map;uniform float uO;varying vec2 vUv;varying vec3 vC,vW;
-      float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-      void main(){vec4 t=texture2D(map,vUv);vec3 v=normalize(cameraPosition-vW);float L=length(cameraPosition-vW);
-        vec2 q=floor(vW.xz*45.);float gl=step(.982,h(q+floor(v.xz*9.)))*(1.-smoothstep(4.,13.,L));
-        gl_FragColor=vec4(vC*t.rgb*t.a*(uO+gl*1.2),1.);}`});
-  scene.add(new T.Mesh(pg,pm));
+  /* lyskartet: en myk flekk per lykt (jo høyere lykt, jo større), varmt lys foran butikkdørene */
+  {const c=lmC.getContext('2d'),k=LMN/(2*half);c.fillStyle='#000';c.fillRect(0,0,LMN,LMN);c.globalCompositeOperation='lighter';
+    const spot=(x,z,r,rgb,a)=>{const X=(x+half)*k,Y=(z+half)*k,R=r*k,g=c.createRadialGradient(X,Y,0,X,Y,R);
+      for(let i=0;i<=8;i++){const t=i/8;g.addColorStop(t,`rgba(${rgb},${(a*(1-t)*(1-t)/(1+3*t*t)).toFixed(4)})`);}c.fillStyle=g;c.fillRect(X-R,Y-R,2*R,2*R);};
+    D.lamps.forEach(l=>{const h=l[2]||5.2;spot(l[0],l[1],8+h*2.1,pc,.34+.03*h);});
+    shopB.forEach(q=>spot(q.x,q.z,17,'255,190,120',.5));lmT.needsUpdate=true;}
   /* lyktestolper (NVDB og OSM): stolpe med arm mot veien og lyshode; parklykter uten arm; lys i vaier/på vegg har ingen stolpe */
   const PL=D.lamps.filter(l=>l.length>=5&&l[4]!==1);
   if(PL.length){const o=new T.Object3D(),metal=new T.MeshLambertMaterial({color:C(0x5d6266)}),na=PL.filter(l=>l[4]===0).length;
@@ -816,7 +862,7 @@ const credit=D.credit,told=[];
 return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:{bloom:.75},
   move:{speed:3.4,flight:false,ground:(x,z)=>ground(x,z)+1.7,limit:half*1.5,collide:collideCity},
   help:(name==='bryggen'?'Bryggen i Bergen, bygd fra åpne kartdata. ':'Området rundt Hellen skole, bygd fra åpne kartdata. ')+'Gå med «Gå»-knappen eller ved å gå på stedet. Finn 8 stjerner ved kjente bygg. Kart: '+credit+(name==='bryggen'?' Fasadene på kairekka: «Bryggen panorama» av Petr Šmerkl (Wikimedia Commons, CC BY-SA 3.0), bearbeidet.':''),
-  debug:{far,D,H,walls,roofs,Q,shopB,get traffic(){return traffic;}},
+  debug:{far,trees,D,H,walls,roofs,Q,shopB,get traffic(){return traffic;}},
   /* lyd: fjern bybrus, vind, båtplask nær sjøen og måker i ulike retninger */
   audioLayer(){
     const c=AU.ctx,out=c.createGain();out.gain.value=0;out.connect(AU.master);
@@ -840,6 +886,7 @@ return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:
     busStops.forEach(b=>{if(Math.hypot(rp.x-b[0],rp.z-b[1])<9){if(!b[3]){b[3]=1;toast('🚏 '+b[2],3);}}else if(Math.hypot(rp.x-b[0],rp.z-b[1])>40)b[3]=0;});
     waterU.uTime.value=t;winU.uTime.value=t;sky.position.copy(rig.position);stars.position.copy(rig.position);
     if(sigLamps)sigLamps.forEach((G,g)=>{const ph=sigPhase(t,g),on=[ph===0,ph===1,ph===2];G.forEach((m,i)=>m.color.copy(m.userData.c).multiplyScalar(on[i]?1:.07));});
+    if(trees)trees.update(rp);
     if(traffic)traffic.update(t,dt);}
 };
 };
