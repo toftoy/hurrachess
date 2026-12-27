@@ -982,7 +982,7 @@ const orbs=D.orbs.map(o=>V3(o[0],ground(o[0],o[1])+1.5,o[1]));
 const S0=D.start;
 const credit=D.credit,told=[];
 
-return{scene,audio:'city',start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:{bloom:.75},
+return{scene,audio:'city-'+name,start:[S0[0],ground(S0[0],S0[1])+1.7,S0[1]],orbs,post:{bloom:.75},
   move:{speed:3.4,flight:false,ground:(x,z)=>ground(x,z)+1.7,limit:half*1.5,collide:collideCity},
   help:(name==='bryggen'?'Bryggen i Bergen, bygd fra åpne kartdata. ':'Området rundt Hellen skole, bygd fra åpne kartdata. ')+'Gå med «Gå»-knappen eller ved å gå på stedet. Finn 8 stjerner ved kjente bygg. Kart: '+credit+(name==='bryggen'?' Fasadene på kairekka: «Bryggen panorama» av Petr Šmerkl (Wikimedia Commons, CC BY-SA 3.0), bearbeidet.':''),
   debug:{far,trees,regn,D,H,walls,roofs,Q,shopB,get traffic(){return traffic;}},

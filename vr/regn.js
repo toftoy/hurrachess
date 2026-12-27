@@ -72,14 +72,14 @@ const target=t=>q==='1'?1:q==='opphold'?0:((t+20)%185<122?.55+.45*Math.sin(t*.03
 const O=o.stars?o.stars.material.opacity:0;
 return{U,still,cars,rain,get level(){return level;},set(v){level=v;},
   update(t,dt,sig){const g=target(t);level+=(g-level)*Math.min(1,dt/5);wet+=((level>.1?1:.72)-wet)*Math.min(1,dt/25);
-    litU.uRain.value=level;litU.uWet.value=wet;litU.uRT.value=t%1000;U.uTime.value=t%1000;rain.visible=level>.02;if(o.skyU)o.skyU.uR.value=level;if(o.stars){o.stars.material.opacity=O*Math.max(0,1-level*2);o.stars.visible=level<.45;}
+    makeRegn.now={level,wet};/* lydlaget huskes når verdenen bygges på nytt, så det leser været herfra */litU.uRain.value=level;litU.uWet.value=wet;litU.uRT.value=t%1000;U.uTime.value=t%1000;rain.visible=level>.02;if(o.skyU)o.skyU.uR.value=level;if(o.stars){o.stars.material.opacity=O*Math.max(0,1-level*2);o.stars.visible=level<.45;}
     const f=(v,b)=>((v*t/b)%1+1)%1;/* minus fordi fract(seed − kamera + forskyvning) */rU.uOff.value.set(f(VEL.x,BX.x),f(VEL.y,BX.y),f(VEL.z,BX.z));
     if(sig)for(let i=0;i<6;i++)U.uSig.value[i]=sig[i];
     if(cars){cA.needsUpdate=cC.needsUpdate=true;}},
   audio(out){const c=AU.ctx,g=c.createGain();g.gain.value=0;g.connect(out);
     const src=(b,ty,f,qv,v)=>{const s=c.createBufferSource();s.buffer=b;s.loop=true;s.playbackRate.value=.9+Math.random()*.2;const k=c.createBiquadFilter();k.type=ty;k.frequency.value=f;k.Q.value=qv;const a=c.createGain();a.gain.value=v;s.connect(k);k.connect(a);a.connect(g);s.start();};
     src(AU.white,'bandpass',5200,.35,.05);src(AU.white,'bandpass',1300,.5,.035);src(AU.brown,'lowpass',420,.4,.12);let dr=0;
-    return dt=>{g.gain.setTargetAtTime(level*1.6,c.currentTime,.6);dr-=dt;
+    return dt=>{const {level,wet}=makeRegn.now||{level:0,wet:0};g.gain.setTargetAtTime(level*1.6,c.currentTime,.6);dr-=dt;
       if(dr<0&&wet>.5){dr=.05+Math.random()*(level>.3?.22:1.4);const a=AU.around?AU.around(2+Math.random()*4,-1.4,out):out,s=c.createOscillator(),e=c.createGain(),f=900+Math.random()*1900,n0=c.currentTime;s.frequency.setValueAtTime(f,n0);s.frequency.exponentialRampToValueAtTime(f*1.6,n0+.03);e.gain.setValueAtTime(0,n0);e.gain.linearRampToValueAtTime(.02+.03*Math.random(),n0+.003);e.gain.exponentialRampToValueAtTime(.0004,n0+.05);s.connect(e);e.connect(a);s.start(n0);s.stop(n0+.07);}};}
 };
 };
