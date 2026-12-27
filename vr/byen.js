@@ -436,6 +436,28 @@ const WHITE=[.9,.88,.83];let schoolB=null;
 /* butikker (Overture places): bygget som inneholder punktet får butikkvinduer i første etasje (flagg 2) og skilt */
 const BIGSHOP=/REMA|KIWI|COOP|EXTRA|MENY|BUNNPRIS|JOKER|SPAR/i;
 const shopB=[];(D.shops||[]).slice().sort((a,b)=>BIGSHOP.test(b[2])-BIGSHOP.test(a[2])).forEach(([x,z,nm])=>{const B=D.b.find(B=>B.w>=2&&!(B.f&128)&&B.r.length&&inPoly(B.r[0],x,z));if(!B||B.shopN)return; /* ett skilt per bygg: kjedebutikken vinner */B.f|=2;B.shopN=nm;B.used=B.used||[];shopB.push({B,x,z,nm});});
+/* boligblokker (flagg 256, balkongside +512) og murgårder (1024): vindusinndelingen ligger i vegg-shaderen, balkonger, innganger og lysslynger er geometri.
+   En leilighet er A = len/round(len/7,2) m bred, annenhver er speilvendt, etasjehøyden er FH = (vegg−.45)/n. Samme formler i shaderen. */
+const BP=[],BC=[],BN=[],DP=[],DC=[],SP=[],hs=k=>{const q=Math.sin(k*127.1+3.7)*43758.5453;return q-Math.floor(q);};
+const RAILC=[[.62,.6,.56],[.36,.2,.14],[.2,.27,.36],[.5,.52,.54],[.46,.38,.22],[.22,.3,.24]];
+function blockSide(a,b,B,bi,ei,nx,nz,bal){const len=Math.hypot(b[0]-a[0],b[1]-a[1]),wh=blockH(B),tx=(b[0]-a[0])/len,tz=(b[1]-a[1])/len,nM=Math.max(1,Math.floor(len/7.2+.5)),A=len/nM,nF=Math.max(1,Math.floor((wh-.45)/2.85+.3)),FH=(wh-.45)/nF;
+  const at=(u,y,o)=>V3(a[0]+tx*u+nx*o,B.b+y,a[1]+tz*u+nz*o),q=(p0,p1,p2,p3,c)=>{const e=V3().subVectors(p1,p0),f=V3().subVectors(p3,p0),n=e.cross(f).normalize();[p0,p1,p2,p0,p2,p3].forEach(v=>{BP.push(v.x,v.y,v.z);BN.push(n.x,n.y,n.z);BC.push(c[0],c[1],c[2]);});};
+  if(bal){const col=RAILC[Math.floor(hs(bi)*RAILC.length)],slab=[.42,.41,.39],sty=hs(bi+.5);
+    for(let m=0;m<nM;m++)for(let f=1;f<nF;f++){let u0=.3,u1=Math.min(4.2,A-.4);if(m%2){[u0,u1]=[A-u1,A-u0];}u0+=m*A;u1+=m*A;const y=f*FH,D=1.45,R=1.02;
+      const g=ground(a[0]+tx*(u0+u1)/2+nx*2,a[1]+tz*(u0+u1)/2+nz*2);if(B.b+y<g+1.6)continue;
+      q(at(u0,y-.17,D),at(u1,y-.17,D),at(u1,y,D),at(u0,y,D),slab);q(at(u0,y-.17,0),at(u1,y-.17,0),at(u1,y-.17,D),at(u0,y-.17,D),slab);q(at(u0,y,D),at(u1,y,D),at(u1,y,0),at(u0,y,0),slab);
+      const k=hs(bi*31+m*7+f*3.3),c=sty>.75?col.map(v=>v*(.8+.4*k)):col;
+      q(at(u0,y+.06,D),at(u1,y+.06,D),at(u1,y+R,D),at(u0,y+R,D),c);q(at(u1,y+.06,D-.05),at(u0,y+.06,D-.05),at(u0,y+R,D-.05),at(u1,y+R,D-.05),c.map(v=>v*.8));
+      q(at(u0,y-.17,0),at(u0,y-.17,D),at(u0,y+R,D),at(u0,y+R,0),c);q(at(u1,y-.17,D),at(u1,y-.17,0),at(u1,y+R,0),at(u1,y+R,D),c);
+      if(k>.84){const w=u1-u0;for(let i=0;i<=11;i++){const t=i/11,v=at(u0+w*t,y+R+.02-.1*Math.sin(t*Math.PI*3)**2,D+.03);SP.push(v.x,v.y,v.z);}}}}
+  else for(let m=1;m<nM||m===1;m+=2){const u=nM===1?len/2:m*A,g=ground(a[0]+tx*u+nx*1.2,a[1]+tz*u+nz*1.2),y=g-B.b;if(y>FH*2)continue;
+      /* inngang: opplyst glassdør, karm og et lite tak */
+      const w=.95;[[u-w,u-.04],[u+.04,u+w]].forEach(([c,d])=>{const Pq=[at(c,y+.1,.07),at(d,y+.1,.07),at(d,y+2.15,.07),at(c,y+2.15,.07)];[0,1,2,0,2,3].forEach(i=>{const v=Pq[i];DP.push(v.x,v.y,v.z);const l=i<2?.42:.8;DC.push(l,l*.8,l*.55);});});
+      boxT(at(u,y+1.1,.03),V3(tx*1.1,0,tz*1.1),V3(0,1.15,0),V3(nx*.03,0,nz*.03),[.2,.2,.21]);
+      boxT(at(u,y+2.5,.75),V3(tx*1.5,0,tz*1.5),V3(0,.08,0),V3(nx*.75,0,nz*.75),[.5,.49,.47]);if(nM===1)break;}
+}
+const blockH=B=>(B.e!=null?B.e:B.b+B.top*.55+B.w)-B.b+(B.t==='f'?.45:0);
+const isBlock=B=>D.name==='hellen'&&B.w>=10.4&&B.W>=7&&B.L>=14&&!(B.f&(1|4|16|32|128))&&B.t!=='g'&&B.t!=='s';
 /* fotofasader (Bryggen-fronten): rektangel + trekant per gavl, uv inn i atlaset (6x2 celler, veggen t<.62, gavlen over) */
 const FP=[],FU=[],FN=[],FT=[],FS=[],TE=.62;
 const shade=(c,k)=>[c[0]/255*k,c[1]/255*k,c[2]/255*k];
@@ -455,7 +477,7 @@ D.b.forEach((B,bi)=>{
     if(type==='s')return eave+rh*(v+Wd)/(2*Wd);
     return eave;};
   const fc=shade(B.fc,1),rc=shade(B.rc,B.f&4?.72:.95);
-  const id=((bi*73)%973)/10,bryg=B.f&4,school=B.f&16;
+  const id=((bi*73)%973)/10,bryg=B.f&4,school=B.f&16,blk=isBlock(B),mur=!blk&&name==='bryggen'&&B.w>=7&&B.W>=7&&!(B.f&(1|4|16|32|128))&&(type!=='f'||hs(bi+.2)<.55);
   const wallTop=(x,z)=>roofY(x,z)+(type==='f'?.45:0); /* flate tak får brystning */
   /* vegger: sett inn punkter der gavlen knekker (v=0) */
   if(!(B.f&128))rings.forEach(ring=>{
@@ -467,6 +489,8 @@ D.b.forEach((B,bi)=>{
       const gab=bryg&&type==='g'&&Math.abs(((b[0]-a[0])*ax+(b[1]-a[1])*az)/len)<.4;
       if(gab)wallQuad(a[0],a[1],b[0],b[1],B.b,wallTop(...a),wallTop(...b),fc,id,B.f+8,toV(...a),toV(...b),B.W);
       else{let f=B.f;if(B.gm&&Math.hypot((a[0]+b[0])/2-B.gm[0],(a[1]+b[1])/2-B.gm[1])<.6)f+=64;
+        if(mur)f+=1024;
+        if(blk){f+=256;const nx=-(b[1]-a[1])/len,nz=(b[0]-a[0])/len,sun=nz*.75-nx*.66>.1;if(len>12.5){ /* balkonger mot sør og vest */if(sun)f+=512;blockSide(a,b,B,bi,i,nx,nz,sun);}}
         wallQuad(a[0],a[1],b[0],b[1],B.b,wallTop(...a),wallTop(...b),fc,id+i*.4,f,0,len,len);}}
   });
   /* carport: stolper og takkant, ingen vegger */
@@ -555,16 +579,29 @@ wallG.setAttribute('aW',new T.Float32BufferAttribute(WA,4));wallG.setAttribute('
 const wallM=new T.MeshLambertMaterial({vertexColors:true});
 wallM.onBeforeCompile=sh=>{
   lit(sh,true);Object.assign(sh.uniforms,winU);
-  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aW;attribute vec2 aB;varying vec4 vWin;varying vec2 vB;')
-    .replace('#include <begin_vertex>','#include <begin_vertex>\nvWin=aW;vB=aB;');
+  sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aW;attribute vec2 aB;varying vec4 vWin;varying vec2 vB;varying vec3 vVD;')
+    .replace('#include <begin_vertex>','#include <begin_vertex>\nvWin=aW;vB=aB;vVD=position+transpose(mat3(viewMatrix))*viewMatrix[3].xyz; /* fra kameraet til punktet (cameraPosition settes ikke for Lambert) */');
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>',`#include <common>
 uniform float uLit,uTime;varying vec4 vWin;varying vec2 vB;
-float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}`)
+float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
+varying vec3 vVD;
+/* rommet bak et opplyst vindu: strålen treffer bakvegg, sidevegg, tak eller gulv i en boks (gir ekte dybde i stereo) */
+vec3 room(vec2 p,vec2 a,vec2 b,vec3 d,float s,float s2){
+  d+=step(abs(d),vec3(1e-4))*2e-4;const float D=3.8;
+  vec3 t=vec3(((d.x>0.?b.x:a.x)-p.x)/d.x,((d.y>0.?b.y:a.y)-p.y)/d.y,D/max(d.z,.02));
+  float k=min(t.x,min(t.y,t.z));vec3 h=vec3(p,0.)+d*k;float mx=(a.x+b.x)*.5;
+  vec3 pal=mix(vec3(.82,.76,.66),mix(vec3(.62,.7,.66),vec3(.78,.6,.5),step(.5,s2)),step(.45,s)*.8),c=pal;
+  if(k==t.y)c=d.y>0.?vec3(.95,.93,.88):vec3(.42,.28,.17)*(.85+.15*step(.5,fract(h.x*3.)));
+  else if(k==t.z){vec2 q=vec2(h.x-mx+(s-.5),h.y-a.y);
+    c=mix(c,vec3(.2,.26,.34)+.4*vec3(s,s2,.3),step(abs(q.x),.42)*step(abs(q.y-1.62),.3)); /* bilde */
+    c=mix(c,vec3(.3,.26,.24)*(.6+s2),step(abs(q.x+.2),.95)*step(q.y,.82));} /* sofa */
+  float l=length(h-vec3(mx,b.y-.55,1.9));return c*(.28+1.05/(1.+.42*l*l));}`)
     .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
 {
   float u=vWin.x,v=vWin.y,len=vWin.z,wh=vWin.w,fl=floor(vB.y+.5);
   float wood=mod(fl,2.),shop=mod(floor(fl/2.),2.),bryg=mod(floor(fl/4.),2.),gab=mod(floor(fl/8.),2.),school=mod(floor(fl/16.),2.);
-  float ob=mod(floor(fl/32.),2.),gport=mod(floor(fl/64.),2.);
+  float ob=mod(floor(fl/32.),2.),gport=mod(floor(fl/64.),2.),blk=mod(floor(fl/256.),2.),bal=mod(floor(fl/512.),2.),mur=mod(floor(fl/1024.),2.);
+  float curt=0.,stair=0.,seam=0.,dd=length(vVD),nearK=1.-smoothstep(45.,80.,dd);vec2 vU2=vec2(.5),ws=vec2(1.2,1.4),rA=vec2(0.),rB=vec2(1.),wn=vec2(.5);
   float id=floor(vB.x*10.+.5);
   vec3 base=diffuseColor.rgb,glass=vec3(.05,.07,.1),white=vec3(.9,.88,.83);
   float inWin=0.,frame=0.,mull=0.,door=0.,cell=0.,flr=0.,big=0.;
@@ -584,6 +621,45 @@ float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
       float wx=(uc-1.25)/.8,wy=(fv-.85)/1.2;mull=sw*max(step(abs(wx-.5),.06),step(.84,abs(fract(wy*3.)*2.-1.)));
       cell=1.+step(1.,uc)+step(0.,u)*2.;
     }
+  }else if(blk>.5){
+    /* boligblokk: leiligheter på ca. 7,2 m, annenhver speilvendt */
+    float nM=max(1.,floor(len/7.2+.5)),A=len/nM,nF=max(1.,floor((wh-.45)/2.85+.3)),fh=(wh-.45)/nF;
+    float m=floor(u/A),mo=mod(m,2.),fu=u-m*A;fu=mo>.5?A-fu:fu;float bv=v;
+    float lng=step(12.5,len);
+    float pu=mod(u,2.*A)-A;stair=lng*(1.-bal)*step(1.5,nM)*step(abs(pu),1.05)*step(A,u+1.1)*step(u,len-1.);
+    if(stair>.5)bv=v+fh*.5;
+    flr=floor(bv/fh);float fv=bv-flr*fh;float okv=step(fh*.3,v)*step(v,wh-.75);
+    vec4 w=vec4(0.,0.,.85,2.25);
+    if(stair>.5){w=vec4(-.8,.8,.7,2.3);fu=pu;cell=200.+floor(u/(2.*A));rA=vec2(-1.3,0.);rB=vec2(1.3,fh);}
+    else if(lng<.5){float c=len*.5;fu=u-c;float two=step(8.5,len);fu=two>.5?abs(fu)-len*.22:fu;w=vec4(-.55,.55,.95,2.2);cell=step(0.,u-c);rA=vec2(-1.6,0.);rB=vec2(1.6,fh);}
+    else if(bal>.5){if(fu<4.55){w=vec4(.7,3.75,.12,2.3);cell=m*3.;rA=vec2(.2,0.);rB=vec2(4.4,fh);}
+      else{w=vec4(4.95,min(6.45,A-.35),.9,2.25);cell=m*3.+1.;rA=vec2(4.6,0.);rB=vec2(A,fh);}}
+    else{if(fu<2.9){w=vec4(.75,2.35,.9,2.25);cell=m*3.;rA=vec2(.1,0.);rB=vec2(2.9,fh);}
+      else if(fu<4.7){w=vec4(3.25,4.35,1.1,2.25);cell=m*3.+1.;rA=vec2(2.9,0.);rB=vec2(4.7,fh);}
+      else{w=vec4(5.05,5.6,1.5,2.25);cell=m*3.+2.;rA=vec2(4.7,0.);rB=vec2(6.,fh);}}
+    inWin=step(w.x,fu)*step(fu,w.y)*step(w.z,fv)*step(fv,w.w)*okv;
+    frame=step(w.x-.09,fu)*step(fu,w.y+.09)*step(w.z-.09,fv)*step(fv,w.w+.09)*okv*(1.-inWin);
+    wn=vec2((fu-w.x)/(w.y-w.x),(fv-w.z)/(w.w-w.z));
+    ws=w.yw-w.xz;float W=w.y-w.x;mull=inWin*max(step(abs(fu-w.x-(bal>.5&&fu<4.55?.95:W*.5)),.035)*step(1.,W),step(fv-w.z,.04)+step(w.w-fv,.04)+step(fu-w.x,.04)+step(w.y-fu,.04));
+    mull=min(mull,1.);rA.y=0.;
+    /* elementskjøter og et tynt dekkeforkant-bånd per etasje */
+    float ph=hsh(vec3(id,3.,7.));float e1=min(fract(v/fh),1.-fract(v/fh))*fh,e2=min(fract(u/A),1.-fract(u/A))*A;
+    seam=nearK*step(.4,ph)*max(step(e1,.02),step(e2,.02))*.4+step(.75,ph)*step(e1,.11)*.22;
+    seam+=lng*bal*step(fu,4.3)*smoothstep(fh-.75,fh-.1,mod(v,fh))*.35*step(fh*.5,v); /* skygge under balkongen over */
+    vU2=vec2(fu,fv);
+    if(shop>.5&&v<3.5&&len>5.){ /* dagligvare i første etasje: glassfasade med poster hver 1,8 m */
+      float px=mod(u,1.8);inWin=step(.55,v)*step(v,3.05)*step(.3,u)*step(u,len-.3);frame=0.;stair=0.;seam=0.;big=inWin;cell=floor(u/1.8);flr=0.;mull=inWin*max(step(px,.07),step(abs(v-2.45),.035));}
+  }else if(mur>.5){
+    /* murgård: høye vinduer med losholt, lyse omramminger, gesimser og kvaderstein nede */
+    float nF=max(1.,floor((wh-.3)/3.35+.35)),fh=(wh-.3)/nF,cw=2.35,nC=max(1.,floor(len/cw)),off=(len-nC*cw)*.5,lu=u-off;
+    cell=floor(lu/cw);float fu=lu-cell*cw;flr=floor(v/fh);float fv=v-flr*fh,top=fh-.62;
+    float ok=step(0.,lu)*step(lu,nC*cw)*step(v,wh-.5)*step(2.2,len)*step(.5,v);
+    inWin=step(.62,fu)*step(fu,1.73)*step(.72,fv)*step(fv,top)*ok;frame=step(.47,fu)*step(fu,1.88)*step(.6,fv)*step(fv,top+.2)*ok*(1.-inWin);
+    wn=vec2((fu-.62)/1.11,(fv-.72)/(top-.72));ws=vec2(1.11,top-.72);mull=inWin*max(step(abs(wn.x-.5),.035),max(step(abs(wn.y-.68),.022),max(step(.94,abs(wn.x*2.-1.)),step(.97,abs(wn.y*2.-1.)))));
+    rA=vec2(0.);rB=vec2(cw,fh);vU2=vec2(fu,fv);
+    float shopW=shop*step(v,fh-.4)*step(.5,v)*step(.2,fu)*step(fu,2.15)*ok;big=shopW;inWin=max(inWin,shopW);mull=mix(mull,max(step(abs(fu-1.17),.04),step(abs(v-2.5),.04)),shopW);frame*=1.-shop*step(v,fh);
+    seam=-.35*(step(abs(v-fh),.13)+step(wh-.42,v))*step(1.5,nF); /* gesimser: lysere */
+    seam+=nearK*.3*step(v,fh-.13)*max(step(.95,fract(v/.42)),step(.97,fract(u/.9+.5*floor(v/.42))))*(1.-frame);
   }else{
     float fh=school>.5?3.6:3.;
     float cw=school>.5?3.:2.7,nC=max(1.,floor(len/cw));
@@ -595,6 +671,7 @@ float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
     inWin=step(x0,fu)*step(fu,x1)*step(y0,fv)*step(fv,y1)*inside;
     frame=step(x0-.13,fu)*step(fu,x1+.13)*step(y0-.13,fv)*step(fv,y1+.13)*inside*(1.-inWin);
     float wx=(fu-x0)/(x1-x0),wy=(fv-y0)/(y1-y0);
+    vU2=vec2(fu,fv);rA=vec2(0.);rB=vec2(cw,fh);wn=vec2(wx,wy);ws=vec2(x1-x0,y1-y0);
     if(school>.5)mull=inWin*max(step(.93,abs(fract(wx*3.)*2.-1.)),step(abs(wy-.72),.02));
     else mull=inWin*wood*max(step(abs(wx-.5),.035),step(.88,abs(fract(wy*3.)*2.-1.)));
     inWin*=1.-ob;frame*=1.-ob;mull*=1.-ob;
@@ -607,8 +684,14 @@ float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
     big=shopW;inWin=max(inWin,shopW);mull=mix(mull,max(step(abs(fu-1.35),.04),step(abs(v-2.35),.04)),shopW);frame*=1.-shop*step(v,3.);
   }
   float r=hsh(vec3(id,flr,cell));
-  float lit=step(r,uLit*(1.-.55*school)+big*.25);
+  float lit=step(r,mix(uLit*(1.-.55*school)+big*mix(.25,.6,blk),.92,stair));
   vec3 warm=mix(vec3(1.,.62,.3),vec3(1.,.8,.55),hsh(vec3(cell,id,flr+3.)));
+  float h1=hsh(vec3(id+5.,flr,cell+2.)),h2=hsh(vec3(cell+9.,flr+1.,id));
+  if(gab<.5&&stair<.5&&big<.5){
+    /* gardiner i sidene, av og til trukket helt for; noen få kjølige pærer */
+    float cs=h1>.86?.5:h1>.35?.1+.14*h2:0.,ed=min(wn.x,1.-wn.x);curt=step(ed,cs)*inWin*(1.-mull);
+    warm=mix(warm,vec3(.86,.92,1.),step(.9,h2));}
+  if(stair>.5)warm=vec3(.95,.95,.86);
   vec3 wall=base*(1.-wood*.18*step(.82,mix(fract(u/.22),fract(v/.19),bryg)));
   vec3 doorC=mix(base*.35,vec3(.16,.11,.08),.5);
   vec3 c=mix(wall,glass,inWin);
@@ -617,8 +700,22 @@ float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
   c=mix(c,vec3(.12,.12,.12),frame*gport*(1.-door));
   vec3 frC=mix(white,vec3(.2,.34,.24),bryg*step(dot(base,vec3(.3,.59,.11)),.55));
   c=mix(c,frC,max(frame*max(wood,school),mull));
+  c=mix(c,mix(vec3(.72,.71,.68),vec3(.13,.13,.14),step(.62,hsh(vec3(id,11.,2.)))),blk*max(frame,mull));
+  c=mix(c,vec3(.72,.69,.62),mur*frame);c=mix(c,mix(vec3(.5,.47,.42),vec3(.45,.3,.27),step(.6,h2))*(.8+.2*sin(vU2.x*42.)),curt);
+  c*=1.-seam*(1.-inWin)*(1.-frame);
   diffuseColor.rgb=c;
-  totalEmissiveRadiance+=inWin*(1.-mull)*lit*warm*(.5+.35*hsh(vec3(id,cell,flr)))*(1.-.4*big);
+  {float em=.5+.35*hsh(vec3(id,cell,flr));vec3 L=vec3(em);
+   if(gab<.5&&lit>.5&&inWin>.5&&dd<80.){vec3 d=vVD/max(dd,.01);vec2 n=normalize(vLN.xz+1e-5);vec3 q=vec3(dot(d.xz,vec2(n.y,-n.x)),d.y,max(-dot(d.xz,n),.02));if((blk>.5&&stair<.5)&&hsh(vec3(id,1.,1.))>=0.&&mod(floor(u/(len/max(1.,floor(len/7.2+.5)))),2.)>.5&&len>=12.5)q.x=-q.x;
+     vec3 rm=room(vU2,rA,rB,q,h1,h2)*(.62+.4*em);L=mix(L,rm,nearK);}
+   L=mix(L,vec3(em*.55)*(.8+.2*sin(vU2.x*42.)),curt);
+   totalEmissiveRadiance+=inWin*(1.-mull)*lit*warm*L*(1.-.4*big);
+   /* TV-lys i noen mørke vinduer */
+   float tv=step(.93,h1)*(1.-lit)*inWin*(1.-mull)*(1.-big)*(1.-stair)*step(gab,.5);totalEmissiveRadiance+=tv*vec3(.1,.16,.3)*(.7+.3*sin(uTime*3.+id)*sin(uTime*7.3+cell));
+   /* adventsstake: sju lys i en trekant nederst i vinduet */
+   float ad=step(.88,h2)*step(gab,.5)*inWin*(1.-big)*(1.-stair)*(1.-school)*step(.9,ws.x)*(1.-smoothstep(25.,45.,dd));
+   if(ad>.01){vec2 q=vec2((wn.x-.5)*ws.x,wn.y*ws.y)*1.25;float k=floor(q.x/.085+.5);vec2 o=vec2(q.x-k*.085,q.y-(.42-.055*abs(k)));float on=step(abs(k),3.);
+     totalEmissiveRadiance+=ad*on*vec3(1.,.72,.36)*(1.3*smoothstep(.026,.012,length(o))+.35*smoothstep(.09,.0,length(o)));
+     float arm=on*step(abs(o.x),.007)*step(o.y,0.)*step(.12,q.y)+step(abs(q.x),.27)*step(abs(q.y-.12),.012);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.6,.55,.5),ad*min(1.,arm));totalEmissiveRadiance*=1.-.6*ad*min(1.,arm);}}
   /* Bryggen er flomlyst om kvelden: varmt lys nedenfra som tones ut oppover */
   totalEmissiveRadiance+=bryg*c*vec3(1.,.78,.52)*.55*(1.-smoothstep(0.,13.,v))*(1.-inWin)*mix(1.,smoothstep(.35,.8,texture2D(uAO,lmUV(vLP.xz+normalize(vLN.xz+1e-5)*2.5)).r),uLK); /* bare mot åpen plass, ikke i smugene */
   /* brystning på flate tak: lys beslagkant */
@@ -628,6 +725,13 @@ float hsh(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);retur
 }`);
 };
 const walls=tiles(wallG,wallM);
+if(BP.length){const g=new T.BufferGeometry();[['position',BP],['normal',BN],['color',BC]].forEach(([k,v])=>g.setAttribute(k,new T.Float32BufferAttribute(v,3)));tiles(g,new T.MeshLambertMaterial({vertexColors:true}));}
+if(DP.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(DP,3));g.setAttribute('color',new T.Float32BufferAttribute(DC,3));scene.add(new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true})));}
+if(SP.length){const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(SP,3));
+  const m=new T.ShaderMaterial({uniforms:{uPx:pxScale},transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:'uniform float uPx;varying float vA;void main(){vec4 mv=modelViewMatrix*vec4(position,1.);float s=.13*uPx/-mv.z;vA=min(1.,s/1.6);vA*=vA;gl_PointSize=clamp(s,1.6,14.);gl_Position=projectionMatrix*mv;}',
+    fragmentShader:'varying float vA;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(1.,.74,.38)*vA*(smoothstep(.5,.1,d)*.5+smoothstep(.2,.08,d)),1.);}'});
+  const q=new T.Points(g,m);q.frustumCulled=false;scene.add(q);}
 /* ---------- kaia: dekk i samme materiale som bakken (skjuler den hakkete strandkanten), kaimur, kantstein, pullerter og lyktestolper ---------- */
 if(Q){
   const {E,Y,N,sA,at}=Q,dp=[],du=[],di=[],uvOf=(x,z)=>[clamp((x+half)/(2*half),0,1),1-clamp((z+half)/(2*half),0,1)];
@@ -736,7 +840,7 @@ if(shopB.length){
     /* glassdør som lyser varmt innenfra, litt til siden for skiltets midte */
     const dw=big?2.4:1.4,dh=2.3,dt=0,Q=(t,yy)=>[cx+tx*(dt+t)+nx*.06,yy,cz+tz*(dt+t)+nz*.06];
     const d1=Q(-dw/2,g),d2=Q(dw/2,g),d3=Q(dw/2,g+dh),d4=Q(-dw/2,g+dh);DP.push(...d1,...d2,...d3,...d1,...d3,...d4);
-    for(let i=0;i<6;i++)DC.push(.62,.5,.34); /* under bloom-terskelen, ellers blir døra en hvit flekk */
+    for(let i=0;i<6;i++)DC.push(.5,.41,.29); /* under bloom-terskelen, ellers blir døra en hvit flekk */
   });
   const tx3=new T.CanvasTexture(cv);tx3.encoding=T.sRGBEncoding;tx3.anisotropy=4;
   const sg=new T.BufferGeometry();sg.setAttribute('position',new T.Float32BufferAttribute(SP,3));sg.setAttribute('uv',new T.Float32BufferAttribute(SU,2));

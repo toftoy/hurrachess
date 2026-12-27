@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 /* node city.js prefix world x z eyeH yaw pitch */
 (async()=>{const [pre,wi,x,z,eh,yaw,pitch]=process.argv.slice(2);
  const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});
- const p=await (await b.newContext({viewport:{width:1000,height:560}})).newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));
+ const p=await (await b.newContext({viewport:{width:1000,height:560}})).newPage();const errs=[];p.on('pageerror',e=>errs.push(e.message));p.on('console',m=>{if(m.type()==='error')errs.push(m.text().slice(0,900));});
  await p.goto('http://localhost:5055/vr/?pr=1');await p.waitForFunction(()=>window.__vr&&__vr.getW(),null,{timeout:30000});
  await p.evaluate(i=>{__vr.enter(+i);},wi);await p.waitForTimeout(800);
  await p.addStyleTag({content:'#hud,#ui,#menu,.panel,#intro,#hint,#status,#bar,#top{display:none!important}'});
