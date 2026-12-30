@@ -2,33 +2,47 @@
 <html lang="no">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#b5121b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Juleplaten">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="app.webmanifest">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" href="ikon-192.png">
 <title>Juleplaten</title>
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito+Sans:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;background:#b5121b;color:#fff;font:18px/1.4 "Nunito Sans",system-ui,sans-serif;overflow-x:hidden}
-main{min-height:100vh;min-height:100svh;max-width:560px;margin:0 auto;padding:20px 16px;display:grid;grid-template-rows:auto 1fr auto;gap:16px;text-align:center}
+main{min-height:100vh;min-height:100dvh;max-width:620px;margin:0 auto;padding:calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));display:grid;grid-template-rows:auto 1fr auto;gap:10px;text-align:center}
+html{background:#b5121b}body{-webkit-user-select:none;user-select:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 h1,h2,.y{font-family:"Lilita One",Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
-h1{font-size:34px}h2{font-size:clamp(26px,7.5vw,36px);overflow-wrap:anywhere}p{margin:0}
+header{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center}h1{font-size:30px}#count{font-size:15px;text-align:left}#menuBtn{justify-self:end}
+h2{font-size:clamp(26px,7.5vw,36px);overflow-wrap:anywhere}p{margin:0}
 .mid{display:grid;align-content:center;gap:18px}
-.disc{width:min(80vw,42vh,360px);aspect-ratio:1;margin:0 auto;position:relative;display:grid;place-items:center}
-.disc svg{position:absolute;inset:0;width:100%;height:100%}
-.spin svg{animation:r 6s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+.disc{width:min(78vw,38vh,400px);aspect-ratio:1;margin:0 auto;position:relative;display:grid;place-items:center}
+#vinyl{position:absolute;inset:0;width:100%;height:100%}
+.spin #vinyl{animation:r 6s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
 /* Spotify-spilleren er 500x352 og klippes slik at bare play-knappen synes (50px fra høyre, 304px fra toppen). */
-.hole{position:relative;width:60px;height:60px;border-radius:50%;overflow:hidden;background:#0e4234;z-index:1}
-.hole iframe{position:absolute!important;border:0;width:500px!important;height:352px!important;max-width:none;left:-420px;top:-274px}
-.ans{min-height:170px;display:grid;align-content:center;gap:6px}
-.y{font-size:clamp(76px,24vw,112px);color:#ffd23f}
+.hole{position:relative;width:96px;height:96px;border-radius:50%;overflow:hidden;background:#0e4234;z-index:1}
+.hole iframe{position:absolute!important;border:0;width:500px!important;height:352px!important;max-width:none;left:0;top:0;transform-origin:0 0;transform:translate(-672px,-438.4px) scale(1.6)}
+.ans{min-height:158px;display:grid;align-content:center;gap:6px}
+.y{font-size:clamp(72px,min(24vw,13vh),120px);color:#ffd23f}
 button{font:900 22px "Nunito Sans",system-ui,sans-serif;border:0;border-radius:14px;cursor:pointer;min-height:64px;width:100%;background:#ffd23f;color:#2a0a0c}
 .hole.own iframe,.hole.own #embed{display:none}
-.hole #pp{position:absolute;inset:0;width:60px;min-height:60px;height:60px;border-radius:50%;padding:0;background:#b5121b;display:grid;place-items:center}
-#pp svg{position:static;width:28px;height:28px;animation:none}
+.disc #pp{position:absolute;inset:0;z-index:2;width:100%;height:100%;min-height:0;padding:0;border-radius:50%;background:none;display:grid;place-items:center}
+#pp svg{width:96px;height:96px;padding:24px;border-radius:50%;background:#b5121b}#pp:disabled{opacity:.6}
 #msg{font-size:15px;min-height:21px}
 dialog{border:0;border-radius:18px;padding:20px;max-width:min(92vw,480px);color:#2a0a0c;text-align:left;font-size:16px}
 dialog::backdrop{background:#2a0a0ccc}dialog h2{font-size:26px;margin-bottom:10px}dialog ol{padding-left:20px;margin:10px 0}dialog li{margin:6px 0}
 dialog input{width:100%;min-height:48px;font:16px "Nunito Sans",system-ui,sans-serif;border:2px solid #2a0a0c55;border-radius:10px;padding:8px 12px;margin:4px 0 10px}
 dialog code{overflow-wrap:anywhere;background:#fbe3e1;padding:2px 6px;border-radius:6px}dialog button{font-size:18px;min-height:52px}dialog button.s{color:#2a0a0c}
+.big{display:grid;grid-template-columns:1fr;gap:12px}.big.two{grid-template-columns:1fr 1fr}
+.big button{font-size:clamp(23px,6.4vw,32px);line-height:1.1;min-height:clamp(104px,18vh,170px);padding:10px;border-radius:22px}.big button:active{transform:scale(.97)}#ready{background:#fff}
+dialog .m{display:grid;gap:10px}dialog button.w{background:#fbe3e1}
+@media(orientation:landscape) and (max-height:560px){main{max-width:none;grid-template-columns:auto 1fr;grid-template-rows:auto 1fr;column-gap:24px}header{grid-column:1/3}.mid{grid-template-columns:auto 1fr;grid-column:1/3;grid-row:2;align-items:center}.disc{width:min(50vh,44vw)}.foot{grid-column:1/3}.big button{min-height:72px}main{grid-template-rows:auto 1fr auto}}
 button.s{font-size:15px;min-height:44px;background:none;color:#fff;text-decoration:underline;width:auto}
 :focus-visible{outline:3px solid #fff;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -36,15 +50,19 @@ button.s{font-size:15px;min-height:44px;background:none;color:#fff;text-decorati
 </head>
 <body>
 <main>
-<h1>Juleplaten</h1>
+<header><span id="count"></span><h1>Juleplaten</h1><button class="s" id="menuBtn">Meny</button></header>
 <div class="mid">
-  <div class="disc" id="disc"><svg viewBox="0 0 320 320" aria-hidden="true" id="vinyl"></svg><div class="hole" id="hole"><div id="embed"></div><button id="pp" hidden aria-label="Spill"></button></div></div>
+  <div class="disc" id="disc"><svg viewBox="0 0 320 320" aria-hidden="true" id="vinyl"></svg><div class="hole" id="hole"><div id="embed"></div></div><button id="pp" hidden aria-label="Spill"></button></div>
   <div class="ans" aria-live="polite"><p id="hint">Trykk play midt på platen</p>
     <div id="fasit" hidden><div class="y" id="year"></div><h2 id="title"></h2><p id="artist"></p></div></div>
 </div>
-<div><button id="go">Avslør</button><p style="margin-top:10px;font-size:15px"><span id="count"></span> <button class="s" id="reset">Start på nytt</button></p>
-<p id="msg" role="status"></p><button class="s" id="login">Logg inn i Spotify</button></div>
+<div class="foot"><p id="msg" role="status"></p>
+<div class="big" id="big"><button id="go">Avslør</button><button id="ready" hidden>Gjør klar neste</button><button id="now" hidden>Spill neste nå</button></div></div>
 </main>
+<dialog id="menu"><h2>Meny</h2><div class="m">
+<button id="full" hidden>Fullskjerm</button><button id="login">Logg inn i Spotify</button><button class="w" id="reset">Start på nytt</button>
+<p id="wake"></p><p id="home">Legg siden til på Hjem-skjermen for fullskjerm: trykk Del og velg Legg til på Hjem-skjerm.</p>
+<button class="s" id="menuX">Lukk</button></div></dialog>
 <dialog id="setup"><form method="dialog">
 <h2>Koble til Spotify</h2>
 <p>Dette gjøres én gang. Du trenger Spotify Premium.</p>
@@ -292,33 +310,48 @@ const SONGS=[
 const $=i=>document.getElementById(i),KEY="juleplata-v2",byId=new Map(SONGS.map(s=>[s[0],s]));
 // Husker hvilke sanger som er spilt, så ingen gjentas før hele listen er brukt
 let played=[];try{played=(JSON.parse(localStorage.getItem(KEY))||[]).filter(i=>byId.has(i))}catch(e){}
+const HINT="Trykk play midt på platen";
 let cur,shown=false,ctl=null,want=null,playing=false,done=false,plainOn=false;
 let sdk="off",player=null,dev=null,own=false,trackId=null,oldId=null;
-function next(){
+function next(auto){
   let left=SONGS.filter(s=>!played.includes(s[0]));
   if(!left.length){played=[];left=SONGS.filter(s=>s!==cur)}
   cur=left[Math.floor(Math.random()*left.length)];shown=false;playing=false;
-  $("disc").classList.remove("spin");$("fasit").hidden=true;$("hint").hidden=false;$("go").textContent="Avslør";
-  count();if(sdk==="on"){own=false;icon();player.pause().catch(()=>{})}else if(sdk!=="wait")load(cur[0]);
+  $("disc").classList.remove("spin");$("fasit").hidden=true;$("hint").hidden=false;$("hint").textContent=HINT;buttons();
+  count();if(sdk==="on"){own=false;icon();if(!auto)player.pause().catch(()=>{});else playNow(true)}else if(sdk!=="wait")load(cur[0],auto);
 }
-const count=()=>$("count").textContent=played.length+" av "+SONGS.length+" spilt";
+const count=()=>$("count").textContent=played.length+" av "+SONGS.length;
 function reveal(){
   shown=true;played.push(cur[0]);try{localStorage.setItem(KEY,JSON.stringify(played))}catch(e){}
   $("year").textContent=cur[3];$("title").textContent=cur[1];$("artist").textContent=cur[2];
-  $("fasit").hidden=false;$("hint").hidden=true;$("go").textContent="Neste sang";count();
+  $("fasit").hidden=false;$("hint").hidden=true;buttons();count();
 }
-$("go").onclick=()=>shown?next():reveal();
-$("reset").onclick=()=>{played=[];try{localStorage.removeItem(KEY)}catch(e){}next()};
+let lockT=0;const free=()=>Date.now()>lockT; // Hindrer at et dobbelttrykk treffer neste knapp
+function buttons(){lockT=Date.now()+700;$("go").hidden=shown;$("ready").hidden=$("now").hidden=!shown;$("big").classList.toggle("two",shown)}
+$("go").onclick=()=>free()&&reveal();$("ready").onclick=()=>free()&&next();$("now").onclick=()=>free()&&next(true);
+$("menuBtn").onclick=()=>{$("reset").textContent="Start på nytt";wakeText();$("menu").showModal()};$("menuX").onclick=()=>$("menu").close();
+$("reset").onclick=e=>{if(e.target.textContent==="Start på nytt"){e.target.textContent="Sikker? Trykk igjen";return}
+  played=[];try{localStorage.removeItem(KEY)}catch(x){}$("menu").close();next()};
+/* Fullskjerm, og skjermen holdes på så lenge siden er synlig */
+const standalone=navigator.standalone||matchMedia("(display-mode:standalone),(display-mode:fullscreen)").matches;
+$("home").hidden=standalone;$("full").hidden=standalone||!document.fullscreenEnabled;
+$("full").onclick=()=>{(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{});$("menu").close()};
+document.addEventListener("fullscreenchange",()=>$("full").textContent=document.fullscreenElement?"Avslutt fullskjerm":"Fullskjerm");
+let wl=null,asking=false;const wakeText=()=>$("wake").textContent=wl?"Skjermen holdes på.":"Nettleseren holder ikke skjermen på nå.";
+async function awake(){if(wl||asking||!navigator.wakeLock||document.visibilityState!=="visible")return;asking=true;
+  try{wl=await navigator.wakeLock.request("screen");wl.addEventListener("release",()=>{wl=null;wakeText()})}catch(e){}asking=false;wakeText()}
+document.addEventListener("visibilitychange",awake);document.addEventListener("click",awake);awake();
 
-function load(id){
-  want=id;
-  if(ctl)return ctl.loadUri("spotify:track:"+id);
+let auto=false;
+function load(id,play){
+  want=id;auto=!!play;
+  if(ctl){ctl.loadUri("spotify:track:"+id);if(play){ctl.play();$("hint").textContent="Starter … hvis ikke: trykk play midt på platen"}else $("hint").textContent=HINT;return}
   if(plainOn)return plain();
   if(done)return;done=true;
   window.onSpotifyIframeApiReady=api=>{if(plainOn)return;const first=want;window.api=1;
     api.createController($("embed"),{uri:"spotify:track:"+first,width:500,height:352},c=>{ctl=c;
-      c.addListener("ready",()=>{if(want!==first&&!c.ok)c.loadUri("spotify:track:"+want);c.ok=1});
-      c.addListener("playback_update",e=>{const p=!e.data.isPaused&&!e.data.isBuffering;if(p!==playing){playing=p;$("disc").classList.toggle("spin",p)}})})};
+      c.addListener("ready",()=>{if(want!==first&&!c.ok)c.loadUri("spotify:track:"+want);c.ok=1;if(auto&&!playing)c.play()});
+      c.addListener("playback_update",e=>{const p=!e.data.isPaused&&!e.data.isBuffering;if(p){auto=false;if(!shown)$("hint").textContent="Spiller …"}if(p!==playing){playing=p;$("disc").classList.toggle("spin",p)}})})};
   const s=document.createElement("script");s.src="https://open.spotify.com/embed/iframe-api/v1";s.async=true;s.onerror=plain;document.body.append(s);
   setTimeout(()=>window.api||plain(),6000);
 }
@@ -328,9 +361,9 @@ function plain(){
   if(!f){f=document.createElement("iframe");f.allow="autoplay; encrypted-media; fullscreen";f.title="Spotify-spiller";document.querySelector(".hole").append(f)}
   f.src="https://open.spotify.com/embed/track/"+want;
 }
-let g="",p="";for(let r=92;r<156;r+=7)g+=`<circle cx="160" cy="160" r="${r}" fill="none" stroke="#1c5c4a" stroke-width="1.5"/>`;
-for(let i=0;i<8;i++)p+=`<path transform="rotate(${i*45} 160 160)" d="M160 128 L146 108 L146 86 L160 100 L174 86 L174 108 Z" fill="#b5121b"/>`;
-$("vinyl").innerHTML=`<circle cx="160" cy="160" r="158" fill="#0e4234"/>${g}<circle cx="160" cy="160" r="82" fill="#fff"/>${p}<path d="M40 92a140 140 0 0 1 52-52M280 228a140 140 0 0 1-52 52" stroke="#ffffff55" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+let g="",p="";for(let r=108;r<156;r+=7)g+=`<circle cx="160" cy="160" r="${r}" fill="none" stroke="#1c5c4a" stroke-width="1.5"/>`;
+for(let i=0;i<8;i++)p+=`<path transform="rotate(${i*45} 160 160)" d="M160 104 L144 87 L144 66 L160 79 L176 66 L176 87 Z" fill="#b5121b"/>`;
+$("vinyl").innerHTML=`<circle cx="160" cy="160" r="158" fill="#0e4234"/>${g}<circle cx="160" cy="160" r="100" fill="#fff"/>${p}<path d="M40 92a140 140 0 0 1 52-52M280 228a140 140 0 0 1-52 52" stroke="#ffffff55" stroke-width="5" fill="none" stroke-linecap="round"/>`;
 
 /* ---------- Innlogging i Spotify (PKCE, uten hemmelighet) og Web Playback SDK ---------- */
 const CLIENT_ID=""; // Client ID er ikke hemmelig. Settes den her, slipper alle å lime den inn.
@@ -382,7 +415,7 @@ function startSDK(){
       if(id===oldId)return;
       if(!trackId)trackId=id;
       else if(id!==trackId){own=false;oldId=id;player.pause();playing=false} // Spotify gikk videre til en annen sang
-      if(own)playing=!s.paused;
+      if(own){playing=!s.paused;if(!shown)$("hint").textContent=playing?"Spiller …":HINT}
       $("disc").classList.toggle("spin",playing);icon();
     });
     player.connect().then(ok=>ok||embed("Fikk ikke kontakt med Spotify."));
@@ -390,12 +423,12 @@ function startSDK(){
   const s=document.createElement("script");s.src="https://sdk.scdn.co/spotify-player.js";s.onerror=()=>embed("Fikk ikke lastet Spotify-spilleren.");document.body.append(s);
   setTimeout(()=>{if(sdk==="wait")embed("Spotify svarte ikke. Last siden på nytt for hele sanger.")},15000);
 }
-$("pp").onclick=async()=>{
-  if(sdk!=="on")return;
+$("pp").onclick=()=>{if(sdk!=="on")return;if(!own)return playNow();player.activateElement();player.togglePlay()};
+async function playNow(stop){
   player.activateElement();
-  if(own)return player.togglePlay();
   const id=cur[0];oldId=trackId||oldId;trackId=null;own=true;$("pp").disabled=true;
   try{
+    if(stop)await player.pause().catch(()=>{});
     const r=await fetch("https://api.spotify.com/v1/me/player/play?device_id="+encodeURIComponent(dev),{method:"PUT",headers:{Authorization:"Bearer "+await access(),"Content-Type":"application/json"},body:JSON.stringify({uris:["spotify:track:"+id]})});
     if(!r.ok)throw r.status;
     if(cur[0]!==id){own=false;player.pause()}else msg("");
@@ -404,9 +437,10 @@ $("pp").onclick=async()=>{
     else if(sdk==="on"){msg(e===404?"Spotify fant ikke spilleren. Prøv igjen.":e===429?"For mange forespørsler. Vent litt.":"Fikk ikke spilt sangen. Prøv igjen.");if(e===404)player.connect()}
   }
   $("pp").disabled=false;icon();
-};
+}
 $("uri").textContent=REDIR;
 $("login").onclick=()=>{
+  $("menu").close();
   if(get(AUTH)){put(AUTH,null);embed("Du er logget ut.");return}
   if(CLIENT_ID)return login();
   $("cid").value=cid();$("cidErr").textContent="";$("setup").showModal();
