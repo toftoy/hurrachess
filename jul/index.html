@@ -60,7 +60,7 @@ button.s{font-size:15px;min-height:44px;background:none;color:#fff;text-decorati
 <div class="big" id="big"><button id="go">Avslør</button><button id="ready" hidden>Gjør klar neste</button><button id="now" hidden>Spill neste nå</button></div></div>
 </main>
 <dialog id="menu"><h2>Meny</h2><div class="m">
-<button id="full" hidden>Fullskjerm</button><button id="login">Logg inn i Spotify</button><button class="w" id="reset">Start på nytt</button>
+<button id="full" hidden>Fullskjerm</button><button id="login">Logg inn i Spotify</button><button class="w" id="skip">Bytt sang uten å avsløre</button><button class="w" id="reset">Start på nytt</button>
 <p id="wake"></p><p id="home">Legg siden til på Hjem-skjermen for fullskjerm: trykk Del og velg Legg til på Hjem-skjerm.</p>
 <button class="s" id="menuX">Lukk</button></div></dialog>
 <dialog id="setup"><form method="dialog">
@@ -183,7 +183,7 @@ const SONGS=[
 ["359errH05UQpI0n74V8f4h", "Santa Baby", "Madonna", 1987],
 ["2jLjMwY8thbmBhis9CsjFe", "Carol of the Bells", "Mannheim Steamroller", 1988],
 ["3Z3QhZAZpqwZa1phsbQ3JZ", "Driving Home for Christmas", "Chris Rea", 1988],
-["1NOzQLiN8xHKSotTVkCgy3", "Mistletoe & Wine", "Cliff Richard", 1988],
+["3AgiRs3oxc2dFh0CPUHXJs", "Mistletoe & Wine", "Cliff Richard", 1988],
 ["4tHqQMWSqmL6YjXwsqthDI", "Carol of the Bells", "John Williams", 1990],
 ["6xwxKqCIdrs0RDWkmFxzZs", "Mistress for Christmas", "AC/DC", 1990],
 ["1FlxqJmoZWS2q1uRlyZVur", "Somewhere in My Memory", "John Williams", 1990],
@@ -329,6 +329,7 @@ function reveal(){
 let lockT=0;const free=()=>Date.now()>lockT; // Hindrer at et dobbelttrykk treffer neste knapp
 function buttons(){lockT=Date.now()+700;$("go").hidden=shown;$("ready").hidden=$("now").hidden=!shown;$("big").classList.toggle("two",shown)}
 $("go").onclick=()=>free()&&reveal();$("ready").onclick=()=>free()&&next();$("now").onclick=()=>free()&&next(true);
+$("skip").onclick=()=>{if(!shown){played.push(cur[0]);try{localStorage.setItem(KEY,JSON.stringify(played))}catch(x){}}$("menu").close();next()};
 $("menuBtn").onclick=()=>{$("reset").textContent="Start på nytt";wakeText();$("menu").showModal()};$("menuX").onclick=()=>$("menu").close();
 $("reset").onclick=e=>{if(e.target.textContent==="Start på nytt"){e.target.textContent="Sikker? Trykk igjen";return}
   played=[];try{localStorage.removeItem(KEY)}catch(x){}$("menu").close();next()};
