@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Juleplata</title>
+<title>Juleplaten</title>
 <link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito+Sans:wght@400;700;900&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}[hidden]{display:none!important}
@@ -21,6 +21,14 @@ h1{font-size:34px}h2{font-size:clamp(26px,7.5vw,36px);overflow-wrap:anywhere}p{m
 .ans{min-height:170px;display:grid;align-content:center;gap:6px}
 .y{font-size:clamp(76px,24vw,112px);color:#ffd23f}
 button{font:900 22px "Nunito Sans",system-ui,sans-serif;border:0;border-radius:14px;cursor:pointer;min-height:64px;width:100%;background:#ffd23f;color:#2a0a0c}
+.hole.own iframe,.hole.own #embed{display:none}
+.hole #pp{position:absolute;inset:0;width:60px;min-height:60px;height:60px;border-radius:50%;padding:0;background:#b5121b;display:grid;place-items:center}
+#pp svg{position:static;width:28px;height:28px;animation:none}
+#msg{font-size:15px;min-height:21px}
+dialog{border:0;border-radius:18px;padding:20px;max-width:min(92vw,480px);color:#2a0a0c;text-align:left;font-size:16px}
+dialog::backdrop{background:#2a0a0ccc}dialog h2{font-size:26px;margin-bottom:10px}dialog ol{padding-left:20px;margin:10px 0}dialog li{margin:6px 0}
+dialog input{width:100%;min-height:48px;font:16px "Nunito Sans",system-ui,sans-serif;border:2px solid #2a0a0c55;border-radius:10px;padding:8px 12px;margin:4px 0 10px}
+dialog code{overflow-wrap:anywhere;background:#fbe3e1;padding:2px 6px;border-radius:6px}dialog button{font-size:18px;min-height:52px}dialog button.s{color:#2a0a0c}
 button.s{font-size:15px;min-height:44px;background:none;color:#fff;text-decoration:underline;width:auto}
 :focus-visible{outline:3px solid #fff;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
@@ -28,14 +36,26 @@ button.s{font-size:15px;min-height:44px;background:none;color:#fff;text-decorati
 </head>
 <body>
 <main>
-<h1>Juleplata</h1>
+<h1>Juleplaten</h1>
 <div class="mid">
-  <div class="disc" id="disc"><svg viewBox="0 0 320 320" aria-hidden="true" id="vinyl"></svg><div class="hole"><div id="embed"></div></div></div>
-  <div class="ans" aria-live="polite"><p id="hint">Trykk play midt på plata</p>
+  <div class="disc" id="disc"><svg viewBox="0 0 320 320" aria-hidden="true" id="vinyl"></svg><div class="hole" id="hole"><div id="embed"></div><button id="pp" hidden aria-label="Spill"></button></div></div>
+  <div class="ans" aria-live="polite"><p id="hint">Trykk play midt på platen</p>
     <div id="fasit" hidden><div class="y" id="year"></div><h2 id="title"></h2><p id="artist"></p></div></div>
 </div>
-<div><button id="go">Avslør</button><p style="margin-top:10px;font-size:15px"><span id="count"></span> <button class="s" id="reset">Start på nytt</button></p></div>
+<div><button id="go">Avslør</button><p style="margin-top:10px;font-size:15px"><span id="count"></span> <button class="s" id="reset">Start på nytt</button></p>
+<p id="msg" role="status"></p><button class="s" id="login">Logg inn i Spotify</button></div>
 </main>
+<dialog id="setup"><form method="dialog">
+<h2>Koble til Spotify</h2>
+<p>Dette gjøres én gang. Du trenger Spotify Premium.</p>
+<ol><li>Åpne <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener">Spotify for Developers</a> og velg appen din, eller lag en ny med Web API og Web Playback SDK.</li>
+<li>Legg til denne adressen under Redirect URIs: <code id="uri"></code></li>
+<li>Andre som skal logge inn, må legges til under User Management (maks fem).</li>
+<li>Lim inn Client ID her. Client Secret skal ikke brukes.</li></ol>
+<label for="cid">Client ID</label><input id="cid" autocomplete="off" spellcheck="false" maxlength="32">
+<p id="cidErr" role="alert"></p>
+<button id="cidOk" value="ok">Logg inn</button><button class="s" value="cancel" formnovalidate>Avbryt</button>
+</form></dialog>
 <script>
 {
 // Spotify-ID, tittel, artist, årstall. 228 sanger.
@@ -270,15 +290,16 @@ const SONGS=[
 ["4UjYZS6Jbt3lee27qmiNOu", "take me home (4 christmas)", "Olivia Rodrigo", 2026]
 ];
 const $=i=>document.getElementById(i),KEY="juleplata-v2",byId=new Map(SONGS.map(s=>[s[0],s]));
-// Husker hvilke sanger som er spilt, så ingen gjentas før hele lista er brukt
+// Husker hvilke sanger som er spilt, så ingen gjentas før hele listen er brukt
 let played=[];try{played=(JSON.parse(localStorage.getItem(KEY))||[]).filter(i=>byId.has(i))}catch(e){}
 let cur,shown=false,ctl=null,want=null,playing=false,done=false,plainOn=false;
+let sdk="off",player=null,dev=null,own=false,trackId=null,oldId=null;
 function next(){
   let left=SONGS.filter(s=>!played.includes(s[0]));
   if(!left.length){played=[];left=SONGS.filter(s=>s!==cur)}
   cur=left[Math.floor(Math.random()*left.length)];shown=false;playing=false;
   $("disc").classList.remove("spin");$("fasit").hidden=true;$("hint").hidden=false;$("go").textContent="Avslør";
-  count();load(cur[0]);
+  count();if(sdk==="on"){own=false;icon();player.pause().catch(()=>{})}else if(sdk!=="wait")load(cur[0]);
 }
 const count=()=>$("count").textContent=played.length+" av "+SONGS.length+" spilt";
 function reveal(){
@@ -310,7 +331,101 @@ function plain(){
 let g="",p="";for(let r=92;r<156;r+=7)g+=`<circle cx="160" cy="160" r="${r}" fill="none" stroke="#1c5c4a" stroke-width="1.5"/>`;
 for(let i=0;i<8;i++)p+=`<path transform="rotate(${i*45} 160 160)" d="M160 128 L146 108 L146 86 L160 100 L174 86 L174 108 Z" fill="#b5121b"/>`;
 $("vinyl").innerHTML=`<circle cx="160" cy="160" r="158" fill="#0e4234"/>${g}<circle cx="160" cy="160" r="82" fill="#fff"/>${p}<path d="M40 92a140 140 0 0 1 52-52M280 228a140 140 0 0 1-52 52" stroke="#ffffff55" stroke-width="5" fill="none" stroke-linecap="round"/>`;
-next();
+
+/* ---------- Innlogging i Spotify (PKCE, uten hemmelighet) og Web Playback SDK ---------- */
+const CLIENT_ID=""; // Client ID er ikke hemmelig. Settes den her, slipper alle å lime den inn.
+const AUTH="juleplaten-auth",FLOW="juleplaten-flow",CID="juleplaten-cid",REDIR=location.origin+location.pathname.replace(/index\.html$/,"");
+const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},put=(k,v)=>{try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const cid=()=>CLIENT_ID||get(CID)||"",msg=t=>$("msg").textContent=t;
+function icon(){const p=playing&&own;$("pp").setAttribute("aria-label",p?"Pause":"Spill");$("pp").innerHTML=p?'<svg viewBox="0 0 24 24"><path fill="#fff" d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>':'<svg viewBox="0 0 24 24"><path fill="#fff" d="M7 4l14 8-14 8z"/></svg>'}
+const b64=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const rnd=()=>b64(crypto.getRandomValues(new Uint8Array(48)));
+async function login(){
+  const v=rnd(),state=rnd();put(FLOW,{v,state});
+  const c=b64(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v)));
+  location.href="https://accounts.spotify.com/authorize?"+new URLSearchParams({client_id:cid(),response_type:"code",redirect_uri:REDIR,state,scope:"streaming user-read-email user-read-private user-modify-playback-state",code_challenge_method:"S256",code_challenge:c});
+}
+async function token(body){
+  const r=await fetch("https://accounts.spotify.com/api/token",{method:"POST",body:new URLSearchParams({client_id:cid(),...body})});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){const e=Error(j.error_description||j.error||"feil "+r.status);e.denied=r.status===400||r.status===401;throw e}
+  const a={t:j.access_token,r:j.refresh_token||body.refresh_token,x:Date.now()+(j.expires_in-60)*1000};put(AUTH,a);return a;
+}
+let busy=null;
+async function access(){
+  const a=get(AUTH);if(!a)throw Error("ikke innlogget");
+  if(Date.now()<a.x)return a.t;
+  busy=busy||token({grant_type:"refresh_token",refresh_token:a.r}).finally(()=>busy=null);
+  try{return(await busy).t}catch(e){if(e.denied){put(AUTH,null);embed("Innloggingen er utløpt. Logg inn på nytt.")}throw e}
+}
+// Tilbake til vanlig innebygd spiller
+function embed(t){
+  if(sdk==="on"||sdk==="wait"){sdk="off";own=false;playing=false;$("disc").classList.remove("spin");try{player&&player.disconnect()}catch(e){}
+    $("hole").classList.remove("own");$("pp").hidden=true;load(cur[0])}
+  if(t)msg(t);label();
+}
+const label=()=>$("login").textContent=get(AUTH)?"Logg ut av Spotify":"Logg inn i Spotify";
+function startSDK(){
+  sdk="wait";$("hole").classList.add("own");$("pp").hidden=false;$("pp").disabled=true;icon();msg("Kobler til Spotify …");
+  window.onSpotifyWebPlaybackSDKReady=()=>{
+    if(sdk!=="wait")return;
+    player=new Spotify.Player({name:"Juleplaten",volume:1,enableMediaSession:false,getOAuthToken:cb=>access().then(cb,()=>{})});
+    player.addListener("ready",e=>{if(sdk==="off")return;dev=e.device_id;sdk="on";$("pp").disabled=false;msg("Innlogget: hele sanger")});
+    player.addListener("not_ready",()=>msg("Mistet kontakten med Spotify. Sjekk nettet."));
+    player.addListener("account_error",()=>embed("Kontoen har ikke Premium, så du får korte klipp."));
+    player.addListener("authentication_error",()=>embed("Spotify godtok ikke innloggingen. Logg ut og inn igjen."));
+    player.addListener("initialization_error",()=>embed("Nettleseren støtter ikke hele sanger, så du får korte klipp."));
+    player.addListener("autoplay_failed",()=>msg("Trykk play en gang til."));
+    player.addListener("player_state_changed",s=>{
+      if(sdk!=="on"||!s||!own)return;
+      const id=s.track_window.current_track&&s.track_window.current_track.id;
+      if(id===oldId)return;
+      if(!trackId)trackId=id;
+      else if(id!==trackId){own=false;oldId=id;player.pause();playing=false} // Spotify gikk videre til en annen sang
+      if(own)playing=!s.paused;
+      $("disc").classList.toggle("spin",playing);icon();
+    });
+    player.connect().then(ok=>ok||embed("Fikk ikke kontakt med Spotify."));
+  };
+  const s=document.createElement("script");s.src="https://sdk.scdn.co/spotify-player.js";s.onerror=()=>embed("Fikk ikke lastet Spotify-spilleren.");document.body.append(s);
+  setTimeout(()=>{if(sdk==="wait")embed("Spotify svarte ikke. Last siden på nytt for hele sanger.")},15000);
+}
+$("pp").onclick=async()=>{
+  if(sdk!=="on")return;
+  player.activateElement();
+  if(own)return player.togglePlay();
+  const id=cur[0];oldId=trackId||oldId;trackId=null;own=true;$("pp").disabled=true;
+  try{
+    const r=await fetch("https://api.spotify.com/v1/me/player/play?device_id="+encodeURIComponent(dev),{method:"PUT",headers:{Authorization:"Bearer "+await access(),"Content-Type":"application/json"},body:JSON.stringify({uris:["spotify:track:"+id]})});
+    if(!r.ok)throw r.status;
+    if(cur[0]!==id){own=false;player.pause()}else msg("");
+  }catch(e){own=false;
+    if(e===403)embed("Spotify avviste kontoen. Den må ha Premium og stå under User Management i appen. Du får korte klipp.");
+    else if(sdk==="on"){msg(e===404?"Spotify fant ikke spilleren. Prøv igjen.":e===429?"For mange forespørsler. Vent litt.":"Fikk ikke spilt sangen. Prøv igjen.");if(e===404)player.connect()}
+  }
+  $("pp").disabled=false;icon();
+};
+$("uri").textContent=REDIR;
+$("login").onclick=()=>{
+  if(get(AUTH)){put(AUTH,null);embed("Du er logget ut.");return}
+  if(CLIENT_ID)return login();
+  $("cid").value=cid();$("cidErr").textContent="";$("setup").showModal();
+};
+$("cidOk").onclick=e=>{e.preventDefault();const v=$("cid").value.trim();
+  if(!/^[0-9a-f]{32}$/i.test(v)){$("cidErr").textContent="Client ID skal være 32 tegn (tall og bokstavene a til f).";return}
+  put(CID,v);login()};
+(async()=>{
+  const q=new URLSearchParams(location.search),f=get(FLOW);let fail="";
+  if(q.has("state")&&(q.has("code")||q.has("error"))){
+    history.replaceState(null,"",REDIR);put(FLOW,null);
+    if(q.has("error"))fail="Innloggingen ble avbrutt.";
+    else if(!f||f.state!==q.get("state"))fail="Innloggingen kunne ikke bekreftes. Prøv igjen.";
+    else try{sdk="wait";msg("Logger inn …");await token({grant_type:"authorization_code",code:q.get("code"),redirect_uri:REDIR,code_verifier:f.v})}
+    catch(e){fail="Innloggingen feilet: "+e.message;if(!CLIENT_ID&&/client/i.test(e.message))put(CID,null)}
+  }
+  if(fail)msg(fail);
+  sdk=get(AUTH)?"wait":"off";next();label();if(sdk==="wait")startSDK();
+})();
 }
 </script>
 </body>
