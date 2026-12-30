@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Juleplata</title>
+<link href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito+Sans:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:#b5121b;color:#fff;font:18px/1.4 "Nunito Sans",system-ui,sans-serif;overflow-x:hidden}
+main{min-height:100vh;min-height:100svh;max-width:560px;margin:0 auto;padding:20px 16px;display:grid;grid-template-rows:auto 1fr auto;gap:16px;text-align:center}
+h1,h2,.y{font-family:"Lilita One",Impact,sans-serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:34px}h2{font-size:clamp(26px,7.5vw,36px);overflow-wrap:anywhere}p{margin:0}
+.mid{display:grid;align-content:center;gap:18px}
+.disc{width:min(80vw,42vh,360px);aspect-ratio:1;margin:0 auto;position:relative;display:grid;place-items:center}
+.disc svg{position:absolute;inset:0;width:100%;height:100%}
+.spin svg{animation:r 6s linear infinite}@keyframes r{to{transform:rotate(360deg)}}
+/* Spotify-spilleren er 500x352 og klippes slik at bare play-knappen synes (50px fra høyre, 304px fra toppen). */
+.hole{position:relative;width:60px;height:60px;border-radius:50%;overflow:hidden;background:#0e4234;z-index:1}
+.hole iframe{position:absolute!important;border:0;width:500px!important;height:352px!important;max-width:none;left:-420px;top:-274px}
+.ans{min-height:170px;display:grid;align-content:center;gap:6px}
+.y{font-size:clamp(76px,24vw,112px);color:#ffd23f}
+button{font:900 22px "Nunito Sans",system-ui,sans-serif;border:0;border-radius:14px;cursor:pointer;min-height:64px;width:100%;background:#ffd23f;color:#2a0a0c}
+button.s{font-size:15px;min-height:44px;background:none;color:#fff;text-decoration:underline;width:auto}
+:focus-visible{outline:3px solid #fff;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Juleplata</h1>
+<div class="mid">
+  <div class="disc" id="disc"><svg viewBox="0 0 320 320" aria-hidden="true" id="vinyl"></svg><div class="hole"><div id="embed"></div></div></div>
+  <div class="ans" aria-live="polite"><p id="hint">Trykk play midt på plata</p>
+    <div id="fasit" hidden><div class="y" id="year"></div><h2 id="title"></h2><p id="artist"></p></div></div>
+</div>
+<div><button id="go">Avslør</button><p style="margin-top:10px;font-size:15px"><span id="count"></span> <button class="s" id="reset">Start på nytt</button></p></div>
+</main>
+<script>
+{
+// Spotify-ID, tittel, artist, årstall. 228 sanger.
+const SONGS=[
+["04vLj9QUXoKdRlsp3gkURo", "Mele Kalikimaka", "Bing Crosby og The Andrews Sisters", 1950],
+["2pXpURmn6zC5ZYDMms6fwa", "It's Beginning to Look a Lot Like Christmas", "Perry Como", 1951],
+["44mYhOVgerj2qPjkGDVA6n", "It's Beginning to Look Like Christmas", "Bing Crosby", 1951],
+["5MLaFMlqnGrHyX2ZzGRilL", "Julekveldsvisa", "Alf Prøysen", 1951],
+["0SD2UtunDGrX7OIElVr87B", "'Zat You, Santa Claus?", "Louis Armstrong og The Commanders", 1953],
+["2QWKbE6GpWhRtlbRwcP7g8", "Cool Yule", "Louis Armstrong og The Commanders", 1953],
+["6j2akxiVPZ4bhRQzLV3cZA", "I Want a Hippopotamus for Christmas", "Gayla Peevey", 1953],
+["1foCxQtxBweJtZmdxhEHVO", "Santa Baby", "Eartha Kitt", 1953],
+["72Z28IsvEVLjSWdUKEQgZ0", "White Christmas", "The Drifters", 1954],
+["0vAY3znAxML1nTPXlYHO92", "Mary's Boy Child", "Harry Belafonte", 1956],
+["3QiAAp20rPC3dcAtKtMaqQ", "Blue Christmas", "Elvis Presley", 1957],
+["2BLwLAc1swTc4TC7K3J506", "Hark! The Herald Angels Sing", "Frank Sinatra", 1957],
+["2FPfeYlrbSBR8PwCU0zaqq", "Have Yourself A Merry Little Christmas", "Frank Sinatra", 1957],
+["7n7VsX3sv66znBwA8b5uhp", "Here Comes Santa Claus", "Elvis Presley", 1957],
+["1KIJSvzRZzo8ehDTPOXKru", "I've Got My Love To Keep Me Warm", "Ella Fitzgerald og Louis Armstrong", 1957],
+["7vQbuQcyTflfCIOu3Uzzya", "Jingle Bell Rock", "Bobby Helms", 1957],
+["4KV9bM7a1KDc7b7OakFZic", "Jingle Bells", "Frank Sinatra", 1957],
+["53cumdNGYE6NFmGL0zHvx7", "Mistletoe And Holly", "Frank Sinatra", 1957],
+["6Ai7PiAjnb4eIiC05By0i4", "O Little Town of Bethlehem", "Elvis Presley", 1957],
+["6G7QhTqDsP5vIdLQTYXXOU", "The Christmas Waltz", "Frank Sinatra", 1957],
+["7D8XMM33yj5Gpgkcf1nYPL", "O Holy Night", "Johnny Mathis", 1958],
+["2EjXfH91m7f8HiJN1yQg97", "Rockin' Around the Christmas Tree", "Brenda Lee", 1958],
+["2pnPe4pJtq7689i5ydzvJJ", "Run Rudolph Run", "Chuck Berry", 1958],
+["02NKMA9cIkq6VuBNu9q9Wf", "The Chipmunk Song", "Alvin & The Chipmunks", 1958],
+["4MrfQL4TYQXJBlZYpAHTuE", "Baby, It's Cold Outside", "Dean Martin", 1959],
+["3FcFOXvvtsFzqlTMKpeH7E", "O helga natt", "Jussi Björling", 1959],
+["2L9QLAhrvtP4EYg1lY0Tnw", "Rudolph The Red-Nosed Reindeer", "Dean Martin", 1959],
+["11Z7sdkpC5IaaydoIvDn74", "Caroling, Caroling", "Nat King Cole", 1960],
+["6W332S9Wbc6TOBlChnemKD", "Dominick the Donkey", "Lou Monte", 1960],
+["6MPpnJDLk37GEIM0iGGITd", "Frosty The Snowman", "Ella Fitzgerald", 1960],
+["47X9nPgLBHEGts5tFwpF6S", "Have Yourself A Merry Little Christmas", "Ella Fitzgerald", 1960],
+["5jjsm4Jjq8xjDaue3rW9Go", "Joy To The World", "Nat King Cole", 1960],
+["0H1zX27yxoDrsrQA1hk5Uq", "O Come All Ye Faithful", "Nat King Cole", 1960],
+["4ukUoXLuFzMixyZyabSGc4", "Sleigh Ride", "Ella Fitzgerald", 1960],
+["19NdiithlwC8EfytiHVk7a", "What Are You Doing New Year's Eve?", "Ella Fitzgerald", 1960],
+["3NxBGMa93ZWDuufUtH9HqJ", "I'm Gonna Be Warm This Winter", "Connie Francis", 1962],
+["7GNsHkiYPcQQjvhTiILFUL", "A Marshmallow World", "Darlene Love", 1963],
+["47ohYW8e7dxCYn9qbUMBCI", "Christmas (Baby Please Come Home)", "Darlene Love", 1963],
+["5aDoUmxBsbdpS16alksb5Z", "Do You Hear What I Hear?", "Bing Crosby", 1963],
+["7n5m8nDAnyXo81tr4B3Bcw", "Frosty the Snowman", "The Ronettes", 1963],
+["3sDdyBHQ60Cs1opmIyRvhp", "Happy Holiday / The Holiday Season", "Andy Williams", 1963],
+["0BZADNTotC07pQ6PFGRLGS", "Here Comes Santa Claus", "Bob B. Soxx & The Blue Jeans", 1963],
+["0EwuAHdON2ma8UBa7Flpee", "I Saw Mommy Kissing Santa Claus", "The Ronettes", 1963],
+["5hslUAKq9I9CG2bAulFkHN", "It's the Most Wonderful Time of the Year", "Andy Williams", 1963],
+["5xlS0QkVrSH7ssEbBgBzbM", "Little Saint Nick", "The Beach Boys", 1963],
+["1dXcUx5gQ8rkHctSsRnZuH", "Pretty Paper", "Roy Orbison", 1963],
+["24bMh8AF6XZsklVgnHwlrP", "Rudolph the Red-Nosed Reindeer", "The Crystals", 1963],
+["5ASM6Qjiav2xPe7gRkQMsQ", "Sleigh Ride", "The Ronettes", 1963],
+["1DvjCIefxg1YsdG3ETROph", "The First Noël", "Andy Williams", 1963],
+["12YAgUbl6Uk9E7fzopF4Ji", "Winter Wonderland", "Darlene Love", 1963],
+["2HbKKeBC5tZcrVqt7N4kXl", "A Holly Jolly Christmas", "Burl Ives", 1964],
+["06Pfxmp9TtC2H00apclouT", "Christmas Time Is Here", "Vince Guaraldi Trio", 1965],
+["3MKyA6s2XFSC70CTRHyDDe", "Have Yourself a Merry Little Christmas", "Andy Williams", 1965],
+["0MmNrhvLcoWjo7AOr0vgka", "Linus And Lucy", "Vince Guaraldi Trio", 1965],
+["1AuqctepNkbMGhlysf9VqX", "O Tannenbaum", "Vince Guaraldi Trio", 1965],
+["3szI9hDVbyOYU0yd77G35n", "A Marshmallow World", "Dean Martin", 1966],
+["4QX5pZQpQTgVlkqfUTDim0", "Silver Bells", "Dean Martin", 1966],
+["4qP2V09IpTct5A1ZSnr1zh", "You're A Mean One, Mr. Grinch", "Thurl Ravenscroft og Boris Karloff", 1966],
+["0OdTRhhGt8aq4UXh67CKQg", "Someday at Christmas", "Stevie Wonder", 1967],
+["2qoZNAP3JLyIOtbsPtBjvV", "What Christmas Means To Me", "Stevie Wonder", 1967],
+["2dbfjsBbi3nt0a173iUumA", "Merry Christmas Baby", "Otis Redding", 1968],
+["7taXf5odg9xCAZERYfyOkS", "Feliz Navidad", "José Feliciano", 1970],
+["15sxLiiChE5dCW3Y756oas", "I Saw Mommy Kissing Santa Claus", "The Jackson 5", 1970],
+["6W65jVdn0JtttcvFN1KppC", "Merry Christmas Darling", "Carpenters", 1970],
+["5uww9kBIHfRKs9F3C1FAKN", "Santa Claus Is Coming To Town", "The Jackson 5", 1970],
+["38xhBO2AKrJnjdjVnhJES6", "This Christmas", "Donny Hathaway", 1970],
+["27RYrbL6S02LNVhDWVl38b", "Happy Xmas (War Is Over)", "John Lennon og Yoko Ono", 1971],
+["1mH6tZC6iXIHPI6EixCwxw", "I Wish It Could Be Christmas Everyday", "Wizzard", 1973],
+["3noyDtJyrCdjFy2sPTqS8p", "Merry Xmas Everybody", "Slade", 1973],
+["10HDoLPz2bucGBkoNEjDHW", "Step Into Christmas", "Elton John", 1973],
+["5DMItYJluCFc7YtFdP4aXo", "Lonely This Christmas", "Mud", 1974],
+["6JRVgGubYFxk9zHPSlZtrL", "A Spaceman Came Travelling", "Chris de Burgh", 1975],
+["7jksgqN64LoEMhPBTUnWZV", "I Believe in Father Christmas", "Greg Lake", 1975],
+["3cbEoHzeiebNIZLpaeC0jB", "In Dulce Jubilo", "Mike Oldfield", 1975],
+["6s2wpWPFPAgKg2LXxi1Oee", "Santa Claus Is Comin' to Town", "Bruce Springsteen", 1975],
+["0jXjTHqZVXhQSGUAvUbCvU", "When a Child Is Born", "Johnny Mathis", 1976],
+["6M2vktau9g7DbSDySsco8e", "Father Christmas", "The Kinks", 1977],
+["10pmjIlKCeEhXy7OLZ6EGS", "Peace On Earth / Little Drummer Boy", "Bing Crosby og David Bowie", 1977],
+["6YnzBV7YkaXZNCK3tlnCfg", "Mary's Boy Child / Oh My Lord", "Boney M.", 1978],
+["3QIoEi8Enr9uHffwInGIsC", "Please Come Home for Christmas", "Eagles", 1978],
+["6EECkNpQTDodqCMbBGAyZN", "Run Rudolph Run", "Keith Richards", 1978],
+["0i7lZhEMEheehKyCtBJIIL", "Silent Night", "Carpenters", 1978],
+["49iHYFjT5yO6WEw6KerX9o", "Grandma Got Run over by a Reindeer", "Elmo & Patsy", 1979],
+["1SV1fxF65n9NhRHp3KlBuu", "Wonderful Christmastime", "Paul McCartney", 1979],
+["36NhKGzYlB5kWuZ87WdOBV", "Silent Night", "The Temptations", 1980],
+["2bPQuniBB9x0fRtxDly0kr", "Stop The Cavalry", "Jona Lewie", 1980],
+["2NSFg6KZjXOXLOZ3ayZFbV", "Christmas Is The Time To Say \"I Love You\"", "Billy Squier", 1981],
+["3nhzTOc939C4v4ecTEZTPl", "Christmas Wrapping", "The Waitresses", 1981],
+["0KIxURk1JUhsf0UC7OgTbA", "A Winter's Tale", "David Essex", 1982],
+["5wTM2Bm8phDwHAuOsfBwhU", "2000 Miles", "Pretenders", 1983],
+["6pVW5LRWgeLaHudxauOTJU", "Jingle Bell Rock", "Daryl Hall & John Oates", 1983],
+["4Yg2w0P29BBBMixyeNjDtj", "Do They Know It's Christmas?", "Band Aid", 1984],
+["2FRnf9qhLbvw8fu4IBXx78", "Last Christmas", "Wham!", 1984],
+["0QtJZpyfZF67QF32p41NXa", "Thank God It's Christmas", "Queen", 1984],
+["1GbyYL0B0Mjn3kSbrEwKKI", "The Power Of Love", "Frankie Goes To Hollywood", 1984],
+["7LoFMtL7hxP9tr5HYyyUrJ", "Christmas Time", "Bryan Adams", 1985],
+["23lpJkE7jJ4BVQhc3lj0VM", "Merry Christmas Everyone", "Shakin' Stevens", 1985],
+["1CIWyhjA0BPzl7BltBa5VG", "Walking in the Air", "Aled Jones", 1985],
+["5JBRAkR2DS1rsUQgxcj23t", "Christmas (Baby Please Come Home)", "U2", 1987],
+["41onDks2UPbyjer5fMeUWf", "Christmas in Hollis", "Run-D.M.C.", 1987],
+["4soJpnUFA0SPs7XTi6QIVp", "Fairytale of New York", "The Pogues og Kirsty MacColl", 1987],
+["06yfYh6mWuZkajN02iVcGo", "Glade jul", "Sissel Kyrkjebø", 1987],
+["359errH05UQpI0n74V8f4h", "Santa Baby", "Madonna", 1987],
+["2jLjMwY8thbmBhis9CsjFe", "Carol of the Bells", "Mannheim Steamroller", 1988],
+["3Z3QhZAZpqwZa1phsbQ3JZ", "Driving Home for Christmas", "Chris Rea", 1988],
+["1NOzQLiN8xHKSotTVkCgy3", "Mistletoe & Wine", "Cliff Richard", 1988],
+["4tHqQMWSqmL6YjXwsqthDI", "Carol of the Bells", "John Williams", 1990],
+["6xwxKqCIdrs0RDWkmFxzZs", "Mistress for Christmas", "AC/DC", 1990],
+["1FlxqJmoZWS2q1uRlyZVur", "Somewhere in My Memory", "John Williams", 1990],
+["2randpfoi4pRjpDx5difUk", "Let Me Sleep (It's Christmas Time)", "Pearl Jam", 1991],
+["7xCJ4D6ka7bXhGbL4NsEEi", "Silent Night", "Sinéad O'Connor", 1991],
+["7kwAGjaoIvIEfL2poi9A1U", "All Alone on Christmas", "Darlene Love", 1992],
+["3nCcFA1iiehndgGSddMiV2", "Christmas All Over Again", "Tom Petty and the Heartbreakers", 1992],
+["24lCPIiEWKg9K7k1Gh1h8q", "Grown-Up Christmas List", "Amy Grant", 1992],
+["3KHCV3XwRnNQrcM1jXHl1g", "Sleigh Ride", "TLC", 1992],
+["54G7kjF8wbQAwG3WGmP6Ji", "(It Must've Been Ol') Santa Claus", "Harry Connick, Jr.", 1993],
+["0bYg9bo50gSsH3LtXe2SQn", "All I Want for Christmas Is You", "Mariah Carey", 1994],
+["3PIDciSFdrQxSQSihim3hN", "Christmas (Baby Please Come Home)", "Mariah Carey", 1994],
+["4X5b8TGBJ7nSPoqb66XIKi", "It's Hard to Be a Nissemann", "Travellin' Strawberries", 1994],
+["1uQRAiaDstq15Vd52ryoI7", "Miss You Most (At Christmas Time)", "Mariah Carey", 1994],
+["4wYCe9tSmUolNU4WmJKbZy", "Stay Another Day", "East 17", 1994],
+["5SayaGvDWXOnFjPKWml9P9", "The Støvel Dance", "Travellin' Strawberries", 1994],
+["3sBnSBnzpEYKpJYGsAIbup", "Christmas Eve / Sarajevo 12/24", "Trans-Siberian Orchestra", 1996],
+["72tIvJRS5lTCjWQRjwjBQC", "How To Make Gravy", "Paul Kelly", 1996],
+["6j7IMHstB2Z6NT3E9ZhSEA", "Christmastime", "The Smashing Pumpkins", 1997],
+["64tnptpzfPvu2b708eewB4", "Stjernesludd", "Dumdum Boys", 1997],
+["5MPd7GzOkGRoFBaSqmqiSL", "What Christmas Means To Me", "Hanson", 1997],
+["1O2ymfIOPUz7RLzjDCnCWv", "Christmas Wrapping", "Spice Girls", 1998],
+["5SqHDVKRcZ1gRzVuMsMRpK", "Everything's Gonna Be Cool This Christmas", "Eels", 1998],
+["5SyQ5OhqrkJGb35V7RBoL0", "Merry Christmas, Happy Holidays", "*NSYNC", 1998],
+["5547x0ZawobhfSeh2QKAca", "O Holy Night", "Céline Dion", 1998],
+["2aQkTUbJUHk3F6nMipZLbz", "O Holy Night", "Etta James", 1998],
+["10lhzHGoPWLuFuq6kgfszk", "These Are the Special Times", "Céline Dion", 1998],
+["6DXqQUus6H2PQ78Nq0hojh", "Himlen i min famn", "Carola", 1999],
+["0iV9yfj1knFNOSEiuTHZwl", "Have Yourself a Merry Little Christmas", "Christina Aguilera", 2000],
+["0fxGA5lxrdYNYoE7yJxTNZ", "My December", "Linkin Park", 2000],
+["0YWUHZPJVg4iujddsJDwhM", "My Only Wish (This Year)", "Britney Spears", 2000],
+["2SBr3MK1sdMs8IxdRcN6qz", "Santa Baby", "Kylie Minogue", 2000],
+["1msuiw6pnXYfxZ7Edyit9U", "Where Are You Christmas", "Faith Hill", 2000],
+["2KNt0BWMJwB8uEqus75mRB", "You're A Mean One Mr. Grinch", "Jim Carrey", 2000],
+["7o4HtESXicUqk3oRqngIsS", "8 Days of Christmas", "Destiny's Child", 2001],
+["2bWizjWMdoTFUmMdaZsZsi", "Christmas Is All Around", "Billy Mack", 2003],
+["46w8k81V0eSBx64XuVHxT2", "Christmas Time (Don't Let the Bells End)", "The Darkness", 2003],
+["6pPLhUHaxNy37eIUNYu5JL", "One Wish (For Christmas)", "Whitney Houston", 2003],
+["2vJAjPkVMPKkR3xd2wacZa", "Believe", "Josh Groban", 2004],
+["4lcOoKiLjBddCcg9FkeIJL", "I Saw Mommy Kissing Santa Claus", "Amy Winehouse", 2004],
+["3dvhNq0P4rNaFqmj21jKF5", "Wizards in Winter", "Trans-Siberian Orchestra", 2004],
+["4SxcFcdTrSpYPvANjtdlWY", "Svingensongen", "Odd Nordstoga", 2006],
+["4GhImmgp3j9jF3i9F9P3rg", "Don't Shoot Me Santa", "The Killers og Ryan Pardey", 2007],
+["5fhjN7E4rV0GqsRSQBsWeo", "The First Noël", "Josh Groban og Faith Hill", 2007],
+["6nPe8sU2LMR4i6VjRVPFh5", "A Christmas Duel", "The Hives og Cyndi Lauper", 2008],
+["4yifcWyiH6bbJbhKAgRZLb", "Is This Christmas?", "The Wombats", 2008],
+["4h7fQneAQ2n5SO1mjVLdum", "We Wish You A Merry Christmas", "Weezer", 2008],
+["3uTfXlM75TqysIMRwRzKTa", "Jul, jul, strålande jul", "Sissel Kyrkjebø og Odd Nordstoga", 2009],
+["4fzyvSu73BhGvi96p2zwjL", "Christmas Lights", "Coldplay", 2010],
+["5Nsnr6aTiNzECvns3OFcFx", "Gje Meg Handa Di Venn", "Kurt Nilsen og Helene Bøksle", 2010],
+["0WFyQgDzbQCfJuxcHW4Zrt", "Himmel På Jord", "Kurt Nilsen", 2010],
+["3E0fq2gqsNbQo5paAuEcmc", "Home for Christmas", "Maria Mena", 2010],
+["1NghHeg0wE32eBYrQBVQXL", "Shake Up Christmas", "Train", 2010],
+["0zCU35nRISaqZqlUXNEL5Z", "Stjernesludd", "Kurt Nilsen", 2010],
+["0Pd4lsvSDPkcNCxbcz0UeV", "Drummer Boy", "Justin Bieber og Busta Rhymes", 2011],
+["7KT0MWuO7tQAdhqDXVjaHG", "En stjerne skinner i natt", "Oslo Gospel Choir og Maria Haukaas Mittet", 2011],
+["5PuKlCjfEVIXl0ZBp5ZW9g", "Holly Jolly Christmas", "Michael Bublé", 2011],
+["5a1iz510sv2W9Dt1MvFd5R", "It's Beginning to Look a Lot Like Christmas", "Michael Bublé", 2011],
+["5qXUIehZetSx94f6QNT88w", "Jingle Bells", "Michael Bublé og The Puppini Sisters", 2011],
+["32OWobmyAz8J2qA8iWekyS", "Mistletoe", "Justin Bieber", 2011],
+["5Ber68jZ7ytegr2UISEdb7", "Santa Claus Is Coming to Town", "Michael Bublé", 2011],
+["2yi7HZrBOC4bMUSTcs4VK6", "Do You Want to Build a Snowman?", "Kristen Bell og Agatha Lee Monn", 2013],
+["7pOyyrT0cHDWn9qzijzLVO", "Last Christmas", "Ariana Grande", 2013],
+["0qcr5FMsEO85NAQjrlDRKo", "Let It Go", "Idina Menzel", 2013],
+["78pn8k7RogKo2oxl0DyX6d", "One More Sleep", "Leona Lewis", 2013],
+["41XCLKG0xl01mGprBDtTNS", "Santa Baby", "Ariana Grande og Liz Gillies", 2013],
+["6BqE2EzcqW6sNYf7SeGfuN", "Snow In California", "Ariana Grande", 2013],
+["6nYEkOrpEjeNV3MBLwoZBG", "Somewhere Only We Know", "Lily Allen", 2013],
+["3nAp4IvdMPPWEH9uuXFFV5", "Underneath the Tree", "Kelly Clarkson", 2013],
+["0Ie5uiv54KgCr7P4sYDTHl", "Baby It's Cold Outside", "Idina Menzel og Michael Bublé", 2014],
+["1Qi2wh8fFgDV7tl4Sj3f2K", "Have Yourself A Merry Little Christmas", "Sam Smith", 2014],
+["0YupMLYOYz6lZDbN3kRt7A", "I'll Be Home", "Meghan Trainor", 2014],
+["4aCqRYHavLWbUCuoBjh7Xs", "Mary, Did You Know?", "Pentatonix", 2014],
+["1ADjWm8QNhgNV8yCNNgQ1T", "Santa Tell Me", "Ariana Grande", 2014],
+["2U9kDk5mlHYunC7PvbZ8KX", "That's Christmas to Me", "Pentatonix", 2014],
+["2r3gfGANsuPbAwmLWGv0ET", "December", "Ariana Grande", 2015],
+["34kSAsvs36tXZ8DaiBphUG", "Last Christmas", "Carly Rae Jepsen", 2015],
+["1jhljxXlHw8K9rezXKrnow", "Winter Things", "Ariana Grande", 2015],
+["4O4eusrM8djmOn91VqOqeV", "Xmas Time of the Year", "Green Day", 2015],
+["461LN3UXOCqznSTqapFzL0", "At Christmas", "Kylie Minogue", 2016],
+["7DNB4gBzWIe8Pwml3hGHbH", "Feliz Navidad", "Kacey Musgraves", 2016],
+["0HZk0QsXPhMNAWNDR3rYE8", "Hallelujah", "Pentatonix", 2016],
+["7us9KL6g1bLBAoUSVu7Qzb", "Have Yourself A Merry Little Christmas", "Kacey Musgraves", 2016],
+["0PRX6CXffB3cARlzNCkmR4", "Selmas sang (fra Snøfall)", "Eva Weel Skram", 2016],
+["4KevTcBXEIYxXVyPE78XXm", "Candy Cane Lane", "Sia", 2017],
+["0Ar318cfljZEyc6nLN8CxG", "Jingle Bells", "Gwen Stefani", 2017],
+["5kQ1YHITOrzelWO3UOUaGt", "Ring in the Season", "Kristen Bell og Idina Menzel", 2017],
+["1N1ZpYUJc9fwrqk53FGgWv", "Santa's Coming for Us", "Sia", 2017],
+["7uoFMmxln0GPXQ0AcCBXRq", "Snowman", "Sia", 2017],
+["6C81GGUCNbEmR8gMIi0CpH", "You Make It Feel Like Christmas", "Gwen Stefani og Blake Shelton", 2017],
+["7wC5eZcFS1Q1BsQ35DU6H4", "come out and play", "Billie Eilish", 2018],
+["02FaKXXL7KUtRc7K0k54tL", "Cozy Little Christmas", "Katy Perry", 2018],
+["4hS14RwcNzMrO9QZ76mVII", "Juletragedien", "Erik Follestad og Linni Meister", 2018],
+["13XMz3rpVYITzjFIsSYlZ1", "What Christmas Means to Me", "John Legend og Stevie Wonder", 2018],
+["6TXAjof8V0Gr4zFoY00zHR", "You’re A Mean One, Mr. Grinch", "Lindsey Stirling og Sabrina Carpenter", 2018],
+["2mvabkN1i2gLnGAPUVdwek", "Christmas Tree Farm", "Taylor Swift", 2019],
+["1OjmlSFuzYflWjSMTCyTJv", "Like It's Christmas", "Jonas Brothers", 2019],
+["6RS6rcjnWrdfVuu2U2W2dj", "Make It To Christmas", "Alessia Cara", 2019],
+["632gXr9GJAsy7UBd7Dg7G4", "One I've Been Missing", "Little Mix", 2019],
+["6ZTFZm4IEFnMSDfO6mVgMY", "Christmas Saves The Year", "Twenty One Pilots", 2020],
+["47G1D6ZRAkj37PsONIqs8h", "Jula Hjemme", "Maria Mena og Trygve Skaug", 2020],
+["2Y0ktCGrGoGcQFXsGztvhi", "Naughty List", "Liam Payne og Dixie", 2020],
+["1Ri9P0ZPrqr6h0REDRdJBd", "Oh Santa!", "Mariah Carey og Ariana Grande", 2020],
+["66VenHDtrQAw7FCjyF2J56", "The Christmas Song", "Shawn Mendes og Camila Cabello", 2020],
+["0vGVNj5Fmn4TU4foavNZG1", "It Was A… (Masked Christmas)", "Jimmy Fallon og Ariana Grande", 2021],
+["0aoUM0zcu0kCX7Cv7O939I", "Merry Christmas", "Ed Sheeran og Elton John", 2021],
+["0M3G7kxxZt2W1T3PH97iXd", "Når snøen smelter (Tre nøtter til Askepott)", "Astrid S", 2021],
+["2O3MQ6H3gjrIWDcpeTrikT", "Santa, Can't You Hear Me", "Kelly Clarkson og Ariana Grande", 2021],
+["73ye7F9Ub51dQ3CrnCHFhr", "A Nonsense Christmas", "Sabrina Carpenter", 2022],
+["7AD4sAsJJQm0Bog0zhwYrf", "I Don't Know What Christmas Is (But Christmastime Is Here)", "Old 97's", 2022],
+["6hzP93Axoqijv1Ezuw7fzz", "Silent Night", "Backstreet Boys", 2022],
+["4gt4FB6ECU3LPKCwdGupiW", "Christmas Isn’t Christmas", "Bon Jovi", 2023],
+["18uSfZqFBxQFi8CsXOIbhy", "DJ Play a Christmas Song", "Cher", 2023],
+["5mi0HQrZMhRb2MRdFiUP6v", "santa doesn’t know you like i do", "Sabrina Carpenter", 2023],
+["1tGlu4k3SPA1kHVSpDSo3u", "Wrap Me Up", "Jimmy Fallon og Meghan Trainor", 2023],
+["0UOG0zUn7t8m8QcxfzR7AH", "Merry Christmas, Please Don't Call", "Bleachers", 2024],
+["6YSq1MHTG61D0p489GqcLA", "Siste Dans", "Delara", 2024],
+["3emyfamOMxgrus8oZQh6Mx", "Under the Tree", "Ed Sheeran", 2024],
+["2VRC4l8jry3XJupFr6bTIc", "Christmas in the City", "Pentatonix", 2025],
+["391cyQGBom3dN2oCqE5r62", "Christmas Came Early", "LISA", 2026],
+["02AkOM9aadzbRmOuLvVh3A", "Christmas in New York", "EJAE", 2026],
+["4UjYZS6Jbt3lee27qmiNOu", "take me home (4 christmas)", "Olivia Rodrigo", 2026]
+];
+const $=i=>document.getElementById(i),KEY="juleplata-v2",byId=new Map(SONGS.map(s=>[s[0],s]));
+// Husker hvilke sanger som er spilt, så ingen gjentas før hele lista er brukt
+let played=[];try{played=(JSON.parse(localStorage.getItem(KEY))||[]).filter(i=>byId.has(i))}catch(e){}
+let cur,shown=false,ctl=null,want=null,playing=false,done=false,plainOn=false;
+function next(){
+  let left=SONGS.filter(s=>!played.includes(s[0]));
+  if(!left.length){played=[];left=SONGS.filter(s=>s!==cur)}
+  cur=left[Math.floor(Math.random()*left.length)];shown=false;playing=false;
+  $("disc").classList.remove("spin");$("fasit").hidden=true;$("hint").hidden=false;$("go").textContent="Avslør";
+  count();load(cur[0]);
+}
+const count=()=>$("count").textContent=played.length+" av "+SONGS.length+" spilt";
+function reveal(){
+  shown=true;played.push(cur[0]);try{localStorage.setItem(KEY,JSON.stringify(played))}catch(e){}
+  $("year").textContent=cur[3];$("title").textContent=cur[1];$("artist").textContent=cur[2];
+  $("fasit").hidden=false;$("hint").hidden=true;$("go").textContent="Neste sang";count();
+}
+$("go").onclick=()=>shown?next():reveal();
+$("reset").onclick=()=>{played=[];try{localStorage.removeItem(KEY)}catch(e){}next()};
+
+function load(id){
+  want=id;
+  if(ctl)return ctl.loadUri("spotify:track:"+id);
+  if(plainOn)return plain();
+  if(done)return;done=true;
+  window.onSpotifyIframeApiReady=api=>{if(plainOn)return;const first=want;window.api=1;
+    api.createController($("embed"),{uri:"spotify:track:"+first,width:500,height:352},c=>{ctl=c;
+      c.addListener("ready",()=>{if(want!==first&&!c.ok)c.loadUri("spotify:track:"+want);c.ok=1});
+      c.addListener("playback_update",e=>{const p=!e.data.isPaused&&!e.data.isBuffering;if(p!==playing){playing=p;$("disc").classList.toggle("spin",p)}})})};
+  const s=document.createElement("script");s.src="https://open.spotify.com/embed/iframe-api/v1";s.async=true;s.onerror=plain;document.body.append(s);
+  setTimeout(()=>window.api||plain(),6000);
+}
+// Reserve: vanlig innebygd spiller dersom Spotifys skript ikke lastes
+function plain(){
+  plainOn=true;let f=document.querySelector(".hole iframe");
+  if(!f){f=document.createElement("iframe");f.allow="autoplay; encrypted-media; fullscreen";f.title="Spotify-spiller";document.querySelector(".hole").append(f)}
+  f.src="https://open.spotify.com/embed/track/"+want;
+}
+let g="",p="";for(let r=92;r<156;r+=7)g+=`<circle cx="160" cy="160" r="${r}" fill="none" stroke="#1c5c4a" stroke-width="1.5"/>`;
+for(let i=0;i<8;i++)p+=`<path transform="rotate(${i*45} 160 160)" d="M160 128 L146 108 L146 86 L160 100 L174 86 L174 108 Z" fill="#b5121b"/>`;
+$("vinyl").innerHTML=`<circle cx="160" cy="160" r="158" fill="#0e4234"/>${g}<circle cx="160" cy="160" r="82" fill="#fff"/>${p}<path d="M40 92a140 140 0 0 1 52-52M280 228a140 140 0 0 1-52 52" stroke="#ffffff55" stroke-width="5" fill="none" stroke-linecap="round"/>`;
+next();
+}
+</script>
+</body>
+</html>
